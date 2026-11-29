@@ -49,10 +49,19 @@ class HttpLayerTest(unittest.TestCase):
             self.assertEqual(session.status, 200)
             self.assertFalse(session.json()["auth_enabled"])
             self.assertIsNone(session.json()["username"])
+            self.assertTrue(session.json()["authenticated"])
             self.assertEqual(Client(app, credentials=None).get("/api/stats", auth=None).status, 200)
         finally:
             app.db.close()
             storage.cleanup()
+
+    def test_session_reports_the_login_state(self) -> None:
+        anonymous = self.client.json("GET", "/api/session", auth=None)
+        self.assertTrue(anonymous["auth_enabled"])
+        self.assertFalse(anonymous["authenticated"])
+        authed = self.client.json("GET", "/api/session")
+        self.assertTrue(authed["authenticated"])
+        self.assertEqual(authed["username"], "admin")
 
     # ------------------------------------------------------------------- csrf
     def test_mutating_request_without_csrf_header_is_rejected(self) -> None:

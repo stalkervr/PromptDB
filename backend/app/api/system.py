@@ -1,13 +1,14 @@
-"""Health, session and settings endpoints.
+"""Health, session, login and settings endpoints.
 
 Handler signature across the whole API: ``handler(app, request, params)``.
 """
 
 from __future__ import annotations
 
-from .. import __version__
+from ..auth import SESSION_COOKIE
+from .. import __version__, fields
 from ..db import now_iso
-from ..errors import BadRequest, ValidationError
+from ..errors import BadRequest, Unauthorized, ValidationError
 from ..web.response import Response, json_response
 
 EDITABLE_SETTINGS = {
@@ -19,6 +20,8 @@ EDITABLE_SETTINGS = {
 def register(app) -> None:
     app.router.add("GET", "/api/health", health)
     app.router.add("GET", "/api/session", session)
+    app.router.add("POST", "/api/login", login)
+    app.router.add("POST", "/api/logout", logout)
     app.router.add("GET", "/api/stats", stats)
     app.router.add("GET", "/api/settings", get_settings)
     app.router.add("PUT", "/api/settings", put_settings)
@@ -38,10 +41,34 @@ def health(app, request, params) -> Response:
 def session(app, request, params) -> Response:
     return json_response(
         {
-            "authenticated": True,
+            "authenticated": app.is_authenticated(request),
             "auth_enabled": app.auth.enabled,
             "username": app.config.username if app.auth.enabled else None,
         }
+    )
+
+
+def login(app, request, params) -> Response:
+    """Exchange Basic credentials for a session cookie (media needs it, see §13 notes)."""
+    payload = request.json()
+    username = fields.text_field(payload, "username", max_length=120, required=True)
+    password = fields.text_field(payload, "password", max_length=512, required=True)
+    if not app.auth.enabled:
+        return json_response({"authenticated": True, "username": app.config.username, "cookie": False})
+    if not app.auth.check((username, password)):
+        raise Unauthorized("invalid username or password", realm=app.config.auth_realm)
+    token = app.sessions.issue(username)
+    return json_response(
+        {"authenticated": True, "username": username, "cookie": True},
+        headers={"Set-Cookie": app.sessions.cookie(token, secure=app.config.cookie_secure)},
+    )
+
+
+def logout(app, request, params) -> Response:
+    app.sessions.revoke(request.cookies().get(SESSION_COOKIE))
+    return json_response(
+        {"authenticated": not app.auth.enabled, "username": None},
+        headers={"Set-Cookie": app.sessions.cleared_cookie(secure=app.config.cookie_secure)},
     )
 
 

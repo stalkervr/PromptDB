@@ -79,6 +79,7 @@ class Config:
     ffprobe_path: str
     log_level: str
     version: str = field(default="", repr=False)
+    cookie_secure: bool = False
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -107,6 +108,7 @@ class Config:
             username=_env("PROMPTDB_USERNAME", "admin"),
             password_hash=_env("PROMPTDB_PASSWORD_HASH", "") or "",
             auth_realm=_env("PROMPTDB_AUTH_REALM", "PromptDB"),
+            cookie_secure=_env_bool("PROMPTDB_COOKIE_SECURE", False),
             ffmpeg_path=_env("PROMPTDB_FFMPEG_PATH", "ffmpeg"),
             ffprobe_path=_env("PROMPTDB_FFPROBE_PATH", "ffprobe"),
             log_level=_env("PROMPTDB_LOG_LEVEL", "info").lower(),

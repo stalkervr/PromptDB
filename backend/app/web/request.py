@@ -41,6 +41,18 @@ class Request:
             values.extend(part for part in raw.split(",") if part.strip())
         return values
 
+    # ----------------------------------------------------------------- cookies
+    def cookies(self) -> dict[str, str]:
+        raw = self.headers.get("cookie", "")
+        if not raw:
+            return {}
+        parsed: dict[str, str] = {}
+        for chunk in raw.split(";"):
+            name, separator, value = chunk.partition("=")
+            if separator:
+                parsed[name.strip()] = unquote(value.strip())
+        return parsed
+
     def int_query(self, name: str, default: int, *, minimum: int, maximum: int) -> int:
         raw = self.query(name)
         if raw is None or raw == "":
