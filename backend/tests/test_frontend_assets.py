@@ -97,6 +97,24 @@ class ModuleContractTests(unittest.TestCase):
         for mime in sorted(server_mimes):
             self.assertIn(mime, declared, f"{mime} is not selectable in the file picker")
 
+    def test_upload_form_controls_are_input_elements(self) -> None:
+        # The field builders hand back {wrap, input}. A control must be the input
+        # itself: storing the wrapper leaves session.controls[key].value undefined
+        # and the save button dies with a TypeError in the browser.
+        source = self.modules()["upload.js"]
+        for rhs in re.findall(r"session\.controls(?:\[[^\]]+\]|\.\w+)\s*=\s*([^;\n]+)", source):
+            self.assertTrue(rhs.strip().endswith(".input"), f"control assigned from {rhs.strip()}")
+        self.assertNotIn("Object.assign(session.controls", source)
+
+        form = source[source.index("const fields = {") : source.index("const favorite = checkboxField")]
+        declared = set(re.findall(r"^\s*(\w+):\s*\w+Field\(", form, re.MULTILINE))
+        self.assertTrue(declared)
+        for name in re.findall(r'\bvalue\("(\w+)"\)', source):
+            self.assertIn(name, declared, f'sharedValues() reads value("{name}") with no form field')
+        hints = re.search(r"const HINT_FIELDS = \[([^\]]*)\]", source).group(1)
+        for name in re.findall(r'"(\w+)"', hints):
+            self.assertIn(name, declared, f"metadata prefill targets unknown field {name}")
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

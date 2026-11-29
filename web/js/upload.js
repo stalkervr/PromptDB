@@ -156,8 +156,11 @@ function buildForm(initialFiles) {
     steps: inputField("number", "Steps"),
     cfg_scale: inputField("number", "CFG scale"),
   };
-  Object.assign(session.controls, fields);
-  session.controls.favorite = checkboxField("Add to favorites").input;
+  const favorite = checkboxField("Add to favorites");
+  for (const [key, field] of Object.entries(fields)) {
+    session.controls[key] = field.input;
+  }
+  session.controls.favorite = favorite.input;
 
   const saveButton = el("button", { class: "button primary", type: "button" }, [icon("plus", "small"), "Save to library"]);
   saveButton.disabled = true;
@@ -225,7 +228,7 @@ function buildForm(initialFiles) {
           ])
         ),
       ]),
-      el("div", { class: "field" }, session.controls.favorite),
+      favorite.wrap,
     ]),
     el("div", { class: "modal-actions" }, [
       el("button", { class: "button", type: "button", onclick: () => session.close() }, "Cancel"),
