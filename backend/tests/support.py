@@ -200,3 +200,46 @@ class TempStorage:
 
     def cleanup(self) -> None:
         self._tmp.cleanup()
+
+
+def multipart_body(fields: dict[str, str], files: list[tuple[str, str, str, bytes]], boundary: str = "TestBoundary42") -> bytes:
+    """Build a multipart/form-data body: files are (field, filename, mime, data)."""
+    parts: list[bytes] = []
+    for name, value in fields.items():
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n".encode("utf-8")
+        )
+    for field, filename, mime, data in files:
+        parts.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{filename}\"\r\n"
+            f"Content-Type: {mime}\r\n\r\n".encode("utf-8")
+            + data
+            + b"\r\n"
+        )
+    return b"".join(parts) + f"--{boundary}--\r\n".encode("utf-8")
+
+
+def sample_png(size=(240, 160), color=(30, 90, 200), text: dict[str, str] | None = None) -> bytes:
+    import io as _io
+
+    from PIL import Image
+    from PIL.PngImagePlugin import PngInfo
+
+    image = Image.new("RGBA", size, color + (255,))
+    buffer = _io.BytesIO()
+    info = PngInfo()
+    for key, value in (text or {}).items():
+        info.add_text(key, value)
+    image.save(buffer, format="PNG", pnginfo=info)
+    return buffer.getvalue()
+
+
+def sample_jpeg(size=(160, 240)) -> bytes:
+    import io as _io
+
+    from PIL import Image
+
+    image = Image.new("RGB", size, (200, 40, 40))
+    buffer = _io.BytesIO()
+    image.save(buffer, format="JPEG", quality=70)
+    return buffer.getvalue()

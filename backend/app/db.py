@@ -224,6 +224,10 @@ class Database:
     def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
         return self.connection.execute(sql, params)
 
+    def insert(self, sql: str, params: tuple | dict = ()) -> int:
+        """Execute an INSERT and return the new rowid."""
+        return self.connection.execute(sql, params).lastrowid
+
     # --------------------------------------------------------------- settings
     def get_setting(self, key: str, default: str | None = None) -> str | None:
         row = self.query_one("SELECT value FROM app_settings WHERE key = ?", (key,))

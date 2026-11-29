@@ -81,6 +81,7 @@ class MediaStorage:
     def remove(self, relative_path: str | None) -> None:
         if not relative_path:
             return
+        kind = relative_path.partition("/")[0]
         try:
             path = self.absolute(relative_path)
         except NotFound:
@@ -89,6 +90,18 @@ class MediaStorage:
             path.unlink()
         except OSError as exc:  # pragma: no cover - filesystem specific
             log.warning("could not remove %s: %s", path, exc)
+            return
+        self._prune_empty(path.parent, self._roots[kind])
+
+    @staticmethod
+    def _prune_empty(directory: Path, root: Path) -> None:
+        """Drop now-empty shard directories so the tree stays tidy."""
+        while directory != root and directory.is_dir():
+            try:
+                directory.rmdir()
+            except OSError:  # not empty (or already gone)
+                break
+            directory = directory.parent
 
     @staticmethod
     def _move(source: Path, target: Path) -> None:

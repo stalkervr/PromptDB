@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import logging
+from .api import items as items_api
 from .api import system as system_api
+from .api import uploads as uploads_api
 from .auth import Authenticator
 from .config import Config
 from .db import Database
 from .errors import AppError, Forbidden
+from .media.storage import MediaStorage
+from .media.uploads import UploadStore
 from .web.request import Request
 from .web.response import Response, error_response
 from .web.router import Router
@@ -29,8 +33,13 @@ class Application:
             username=config.username,
             password_hash=config.password_hash,
         )
+        self.storage = MediaStorage(config)
+        self.uploads = UploadStore(config, self.storage)
+        self.storage.cleanup_uploads()
         self.router = Router()
         system_api.register(self)
+        uploads_api.register(self)
+        items_api.register(self)
 
     def setting_int(self, key: str, fallback: int) -> int:
         raw = self.db.get_setting(key)

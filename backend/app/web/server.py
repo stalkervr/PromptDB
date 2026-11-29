@@ -88,6 +88,10 @@ class PromptDBHandler(BaseHTTPRequestHandler):
                     response.on_finish()
                 except Exception:  # pragma: no cover
                     log.exception("post-response cleanup failed")
+            close_body = getattr(response.body, "close", None)
+            if close_body is not None:
+                # HEAD/304 responses never iterate the body: close the open file handle.
+                close_body()
             log.info(
                 "%s %s%s -> %s (%.1f ms)",
                 method,

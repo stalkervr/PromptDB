@@ -115,8 +115,8 @@ class ImageTest(unittest.TestCase):
         written = target.with_suffix(result.extension)
         self.assertTrue(written.is_file(), f"thumbnail {result.extension} was not written")
         self.assertIn(result.extension, {".webp", ".png", ".jpg"})
-        thumb = Image.open(written)
-        self.assertEqual(thumb.size, (40, 120))
+        with Image.open(written) as thumb:
+            self.assertEqual(thumb.size, (40, 120))
         self.assertEqual(source.read_bytes(), original_bytes, "original must not change")
 
     def test_small_images_are_not_upscaled(self) -> None:
@@ -124,7 +124,8 @@ class ImageTest(unittest.TestCase):
         source.write_bytes(png_bytes(size=(30, 20)))
         target = self.media.allocate("thumbs", 2, ".webp")
         result = make_thumbnail(source, target, max_edge=120)
-        self.assertEqual(Image.open(target.with_suffix(result.extension)).size, (30, 20))
+        with Image.open(target.with_suffix(result.extension)) as thumb:
+            self.assertEqual(thumb.size, (30, 20))
 
     def test_preferred_extension_degrades_to_available_codecs(self) -> None:
         from app.media.images import _preferred_extension
@@ -139,7 +140,8 @@ class ImageTest(unittest.TestCase):
         image.save(source, format="JPEG", quality=80)
         target = self.media.allocate("thumbs", 3, ".jpg")
         result = make_thumbnail(source, target, max_edge=100)
-        self.assertEqual(Image.open(target.with_suffix(result.extension)).size, (100, 50))
+        with Image.open(target.with_suffix(result.extension)) as thumb:
+            self.assertEqual(thumb.size, (100, 50))
         self.assertEqual(result.extension, ".jpg")
 
     def test_transparent_png_flattened_for_jpeg_output(self) -> None:
@@ -147,9 +149,9 @@ class ImageTest(unittest.TestCase):
         Image.new("RGBA", (120, 60), (10, 20, 30, 90)).save(source, format="PNG")
         target = self.media.allocate("thumbs", 4, ".jpg")
         result = make_thumbnail(source, target, max_edge=60, force_extension=".jpg")
-        opened = Image.open(target.with_suffix(result.extension))
-        self.assertEqual(opened.mode, "RGB")
-        self.assertEqual(opened.size, (60, 30))
+        with Image.open(target.with_suffix(result.extension)) as opened:
+            self.assertEqual(opened.mode, "RGB")
+            self.assertEqual(opened.size, (60, 30))
 
 
 class FormatSniffTest(unittest.TestCase):
