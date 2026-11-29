@@ -157,8 +157,34 @@ FTS5, экранирование `%`/`_`, не-латиница, некорре�
 `backend/tests/test_docs.py` (6 тестов) держит документацию в согласии с деревом:
 относительные ссылки ведут на существующие файлы, упомянутые `make`-цели объявлены в
 `Makefile`, упоминаемые скрипты существуют и исполняемы, все названные переменные
-реально читаются `app/config.py` (или относятся к хосту), а ссылка на гайд из
-интерфейса ведёт на несуществующий файл не может.
+реально читаются `app/config.py` (или относятся к хосту), а ссылка из
+интерфейса всегда ведёт на существующий файл.
 
 Docker-сборка проверяется пользователем
 в среде с сетью: `docker compose up -d` (в песочнице разработки демон Docker недоступен).
+
+## 8. Чек-лист приёмки (§19) и где он закрыт
+
+| Критерий | Реализация | Проверка |
+|---|---|---|
+| Pinterest-лента с бесконечной прокруткой | `web/js/feed.js`: masonry-колонки + `IntersectionObserver` | `test_items_api.py`, `test_feed_edges.py` |
+| Светлая и тёмная темы | `web/js/theme.js` (+ `prefers-color-scheme`), переменные в `app.css` | `test_frontend_assets.py` |
+| Адаптивный интерфейс | брейкпоинты 1180/900/560 px, `prefers-reduced-motion` | визуально; CSS отдаётся — `test_frontend_assets.py` |
+| Боковая навигация и поиск | `web/index.html`, фильтры ленты → `GET /api/items?q=` | `test_items_api.py`, `test_feed_edges.py` |
+| Загрузка изображения и видео | `POST /api/uploads` (multipart/raw), белый список по магическим байтам | `test_media.py`, `test_upload_limits.py`, `test_end_to_end.py` |
+| Prompt и Negative Prompt, редактирование, удаление | `POST/PATCH/DELETE /api/items…` | `test_items_api.py`, `test_viewer_actions.py`, `test_end_to_end.py` |
+| Скачивание оригинала | `GET /api/items/{id}/file?download=1` | `test_end_to_end.py` |
+| Копирование промпта | `viewer.js` (Clipboard API и fallback) | `test_viewer_actions.py`, контракт `api.*` в `test_frontend_assets.py` |
+| Избранное | `POST /api/items/{id}/favorite`, фильтр `?favorite=1` | `test_items_api.py`, `test_end_to_end.py` |
+| Создание, переименование и удаление групп; несколько групп у материала | `docs/API.md` → Groups, `cover_media_id` | `test_groups_tags.py`, `test_viewer_actions.py` |
+| Теги и фильтрация по группам/тегам | `group_match`/`tag_match` = `any`/`all`, объединение тегов | `test_groups_tags.py`, `test_feed_edges.py` |
+| Медиа на сервере и миниатюры | `app/media/storage.py` (256 подкаталогов), Pillow | `test_media.py`, `test_end_to_end.py` |
+| База сохраняется между перезапусками | SQLite WAL, миграции при открытии | `test_end_to_end.py` (второе приложение поверх того же каталога) |
+| Серверная пагинация | `limit`/`offset`, `total`, `has_more` | `test_feed_edges.py` |
+| Инструкция по резервному копированию | `docs/BACKUP.md`, `scripts/backup.sh`, `scripts/restore.sh` | `test_deployment.py` (настоящий backup → restore) |
+| Запуск через Docker Compose | `Dockerfile`, `docker-compose.yml`, `Makefile` | контракт образа и переменных в `test_deployment.py`; сборка — в среде с Docker |
+| Конфигурация в `.env` | `.env.example` → `app/config.py` | `test_config.py`, контракт переменных в `test_deployment.py` |
+| Данные сохраняются после перезапуска контейнера | bind-mount `PROMPTDB_DATA_HOST:/data` | контракт compose + `test_deployment.py` |
+
+Итог: 11 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
+-s tests -t .` — 177 тестов, все зелёные.

@@ -94,7 +94,7 @@ python3 -m app stats                  # счётчики библиотеки
 ```bash
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
-make test       # 164 теста backend (unittest)
+make test       # 177 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups
