@@ -50,6 +50,21 @@ def is_allowed_extension(extension: str) -> bool:
     return extension.lower() in IMAGE_FORMATS or extension.lower() in VIDEO_FORMATS
 
 
+def expected_mime(extension: str) -> str | None:
+    """MIME type a client extension claims, or None when the extension is unknown."""
+    ext = normalize_extension(extension)
+    return IMAGE_FORMATS.get(ext) or VIDEO_FORMATS.get(ext)
+
+
+def extension_matches(extension: str, mime_type: str) -> bool:
+    """True when the extension is any accepted alias of the sniffed MIME type.
+
+    Extensions are aliases, not identities: .jpg/.jpeg and .mp4/.m4v describe the
+    same bytes, so they are compared through their MIME type instead of a string.
+    """
+    return expected_mime(extension) == mime_type
+
+
 def normalize_extension(extension: str) -> str:
     extension = (extension or "").lower().strip(".")
     return f".{extension}" if extension else ""

@@ -10,7 +10,14 @@ from pathlib import Path
 from ..config import Config
 from ..errors import PayloadTooLarge, ValidationError
 from . import images, metadata, videos
-from .formats import SniffResult, is_allowed_extension, normalize_extension, safe_display_name, sniff
+from .formats import (
+    SniffResult,
+    extension_matches,
+    is_allowed_extension,
+    normalize_extension,
+    safe_display_name,
+    sniff,
+)
 from .storage import MediaStorage
 
 log = logging.getLogger("promptdb.uploads")
@@ -110,7 +117,7 @@ class UploadStore:
         if detected is None:
             path.unlink(missing_ok=True)
             raise ValidationError("file content is not a supported image or video")
-        if requested_extension and normalize_extension(detected.extension) != requested_extension:
+        if requested_extension and not extension_matches(requested_extension, detected.mime_type):
             path.unlink(missing_ok=True)
             raise ValidationError(f"file extension {requested_extension} does not match its content")
         if claimed_mime and claimed_mime not in ("application/octet-stream", "", detected.mime_type):

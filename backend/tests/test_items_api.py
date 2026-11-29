@@ -17,6 +17,13 @@ class ItemsApiTest(LibraryTestCase):
         self.assertEqual((upload["width"], upload["height"]), (300, 150))
         self.assertTrue(upload["upload_id"])
 
+    def test_upload_accepts_every_extension_alias_of_a_format(self) -> None:
+        for name in ("photo.jpeg", "photo.jpg"):
+            upload = self.upload(sample_jpeg(), name=name, mime="image/jpeg")
+            self.assertEqual(upload["media_type"], "image", name)
+            item = self.client.post("/api/items", {"upload_id": upload["upload_id"], "title": name})
+            self.assertEqual(item.status, 201, item.text)
+
     def test_upload_rejects_disallowed_extension(self) -> None:
         response = self.client.request(
             "POST",

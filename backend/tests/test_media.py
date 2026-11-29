@@ -12,7 +12,7 @@ from PIL import Image
 
 from app.errors import PayloadTooLarge, ValidationError
 from app.media import metadata, videos
-from app.media.formats import safe_display_name, sniff
+from app.media.formats import extension_matches, safe_display_name, sniff
 from app.media.images import make_thumbnail
 from app.media.storage import MediaStorage
 from app.media.uploads import UploadStore
@@ -28,6 +28,13 @@ def png_bytes(size=(300, 900), color=(10, 120, 220), text: dict[str, str] | None
     for key, value in (text or {}).items():
         info.add_text(key, value)
     image.save(buffer, format="PNG", pnginfo=info)
+    return buffer.getvalue()
+
+
+def jpeg_bytes(size=(240, 120), color=(200, 40, 90)) -> bytes:
+    image = Image.new("RGB", size, color)
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=80)
     return buffer.getvalue()
 
 
@@ -154,6 +161,20 @@ class ImageTest(unittest.TestCase):
             self.assertEqual(opened.size, (60, 30))
 
 
+class ExtensionAliasTest(unittest.TestCase):
+    def test_aliases_map_to_the_same_mime_type(self) -> None:
+        self.assertTrue(extension_matches(".jpeg", "image/jpeg"))
+        self.assertTrue(extension_matches(".jpg", "image/jpeg"))
+        self.assertTrue(extension_matches(".m4v", "video/mp4"))
+        self.assertTrue(extension_matches(".MOV", "video/quicktime"))
+
+    def test_different_formats_are_not_aliases(self) -> None:
+        self.assertFalse(extension_matches(".png", "image/jpeg"))
+        self.assertFalse(extension_matches(".mov", "video/mp4"))
+        self.assertFalse(extension_matches(".exe", "application/octet-stream"))
+        self.assertFalse(extension_matches("", "image/jpeg"))
+
+
 class FormatSniffTest(unittest.TestCase):
     def setUp(self) -> None:
         self.storage = TempStorage()
@@ -210,6 +231,26 @@ class UploadValidationTest(unittest.TestCase):
         self.assertEqual((upload.width, upload.height), (240, 120))
         self.assertTrue(self.uploads.find(upload.upload_id))
 
+    def test_extension_aliases_of_the_same_format_are_accepted(self) -> None:
+        for name in ("photo.jpeg", "photo.JPG", "photo.jpg"):
+            upload = self._save(jpeg_bytes(), name)
+            self.assertEqual(upload.media_type, "image", name)
+            self.assertEqual(upload.mime_type, "image/jpeg", name)
+            self.assertEqual(upload.extension, ".jpg", name)
+            self.assertTrue(self.uploads.find(upload.upload_id), name)
+            self.uploads.discard(upload.upload_id)
+
+    def test_container_alias_extension_is_accepted(self) -> None:
+        upload = self._save(fake_mp4(), "clip.m4v")
+        self.assertEqual(upload.media_type, "video")
+        self.assertEqual(upload.mime_type, "video/mp4")
+        self.assertEqual(upload.extension, ".mp4")
+
+    def test_extension_of_another_container_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self._save(fake_mp4(), "clip.mov")
+        self.assertEqual(list(self.storage.config.uploads_dir.glob("*")), [])
+
     def test_extension_mismatch_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             self._save(b"\xff\xd8\xff\xe0" + b"\x00" * 40, "not-really.png")
@@ -218,6 +259,11 @@ class UploadValidationTest(unittest.TestCase):
     def test_unsupported_extension_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             self._save(b"MZ\x90\x00" + b"\x00" * 40, "installer.exe")
+
+    def test_real_content_decides_the_stored_extension(self) -> None:
+        upload = self._save(jpeg_bytes(), "photo.jpeg", mime="image/jpeg")
+        self.assertEqual(upload.extension, ".jpg")
+        self.uploads.discard(upload.upload_id)
 
     def test_declared_mime_must_match(self) -> None:
         with self.assertRaises(ValidationError):
