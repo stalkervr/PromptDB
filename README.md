@@ -99,6 +99,7 @@ make js-check   # синтаксическая проверка ES-модуле�
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups
 make restore    # восстановление из ./backups/latest.tar.gz
+make restore-check # проверить архив во временном каталоге, не трогая библиотеку
 make perms      # chown ./data под пользователя контейнера
 ```
 

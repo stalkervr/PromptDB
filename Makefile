@@ -5,7 +5,7 @@ DATA_DIR ?= ./data
 BACKUP_DIR ?= ./backups
 PY ?= python3
 
-.PHONY: help config build up down restart logs ps test check js-check seed backup restore perms clean
+.PHONY: help config build up down restart logs ps test check js-check seed backup restore restore-check perms clean
 
 help:
 	@echo "PromptDB"
@@ -21,7 +21,8 @@ help:
 	@echo "  make check       tests + JavaScript syntax check"
 	@echo "  make seed        fill an empty library with demo material"
 	@echo "  make backup      write a consistent snapshot into $(BACKUP_DIR)"
-	@echo "  make restore     restore $(BACKUP_DIR)/latest (RESTORE_FROM=file.tar.gz to pick one)"
+	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
+	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
 	@echo "  make perms       chown the data directory to the container user"
 	@echo "  make hash-password  print a scrypt hash for PROMPTDB_PASSWORD_HASH"
 
@@ -63,6 +64,14 @@ backup:
 RESTORE_FROM ?= $(BACKUP_DIR)/latest.tar.gz
 restore:
 	PROMPTDB_DATA_DIR=$(DATA_DIR) ./scripts/restore.sh --from $(RESTORE_FROM)
+
+# Restores into a throwaway directory and prints the counters, so a backup can be
+# verified without touching the live library.
+restore-check:
+	@dir=$$(mktemp -d /tmp/promptdb-restore-check.XXXXXX); \
+	./scripts/restore.sh --from $(RESTORE_FROM) --data $$dir && \
+	cd backend && PROMPTDB_DATA_DIR=$$dir $(PY) -m app stats; \
+	echo "checked into $$dir — delete it when done"
 
 perms:
 	chown -R 10001:10001 $(DATA_DIR)

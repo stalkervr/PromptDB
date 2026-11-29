@@ -116,10 +116,13 @@ docker compose exec promptdb stats      # счётчики должны совп
 Резервная копия, которую не проверяли, не является резервной копией. Раз в месяц:
 
 ```bash
-./scripts/restore.sh --from backups/latest.tar.gz --data /tmp/promptdb-restore-check --dry-run
-./scripts/restore.sh --from backups/latest.tar.gz --data /tmp/promptdb-restore-check
-cd backend && PROMPTDB_DATA_DIR=/tmp/promptdb-restore-check PROMPTDB_PORT=8799 python3 -m app stats
+make restore-check
+# эквивалент:
+dir=$(mktemp -d /tmp/promptdb-restore-check.XXXXXX)
+./scripts/restore.sh --from backups/latest.tar.gz --data $dir
+cd backend && PROMPTDB_DATA_DIR=$dir python3 -m app stats
 ```
 
-Если `items`, `groups`, `tags` совпадают с `manifest.json` из архива — копия
-рабочая. Каталог `/tmp/promptdb-restore-check` после этого можно удалить.
+`make restore-check` распаковывает архив во временный каталог и печатает счётчики,
+не трогая живую библиотеку. Если `items`, `groups`, `tags` совпадают с
+`manifest.json` из архива — копия рабочая; каталог проверки можно удалить.
