@@ -141,17 +141,27 @@ class MediaStorage:
 
     # ------------------------------------------------------------------ stats
     def usage(self) -> dict[str, dict[str, int]]:
-        stats: dict[str, dict[str, int]] = {}
-        for kind, root in self._roots.items():
-            files = 0
-            size = 0
-            for path in root.rglob("*"):
-                if path.is_file():
-                    files += 1
-                    size += path.stat().st_size
-            stats[kind] = {"files": files, "bytes": size}
+        """Disk usage per kind.
+
+        Pending uploads are counted as well: they occupy the data directory
+        until they are attached to an item or expire, so the storage figure the
+        settings panel shows must include them.
+        """
+        stats = {kind: _directory_usage(root) for kind, root in self._roots.items()}
+        stats["uploads"] = _directory_usage(self.config.uploads_dir)
         return stats
 
 
 def _is_upload_id(value: str) -> bool:
     return len(value) == 32 and all(char in "0123456789abcdef" for char in value)
+
+
+def _directory_usage(root: Path) -> dict[str, int]:
+    files = 0
+    size = 0
+    if root.exists():
+        for path in root.rglob("*"):
+            if path.is_file():
+                files += 1
+                size += path.stat().st_size
+    return {"files": files, "bytes": size}

@@ -99,8 +99,13 @@ def split_sql_script(script: str) -> list[str]:
 
 
 def now_iso() -> str:
-    """Uniform, lexicographically sortable UTC timestamps."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    """Uniform, lexicographically sortable UTC timestamps.
+
+    Milliseconds matter: a bulk import creates many rows inside one second, and
+    both the "newest first" sort and the ``?v=`` thumbnail cache key rely on
+    these values being distinct.
+    """
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 class Database:
