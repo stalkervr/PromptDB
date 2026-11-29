@@ -124,8 +124,8 @@ function applyRoute(route) {
     return;
   }
   if (route.name === "settings") {
-    // Settings panel arrives with the organization stage; keep the hash clean.
-    navigate("/", { replace: true });
+    openPanel();
+    panels.showSettings();
     return;
   }
   openFeed({ scope: "all", id: null }, "all");
@@ -354,12 +354,17 @@ function renderStats() {
   for (const [label, value] of rows) {
     els.stats.append(el("div", { class: "stat-row" }, [el("span", { text: label }), el("strong", { text: String(value) })]));
   }
-  const favoritesLink = els.nav.querySelector('[href="#/favorites"]');
-  if (favoritesLink) {
-    const existing = favoritesLink.querySelector(".count");
-    if (existing) existing.remove();
-    if (stats.favorites) favoritesLink.append(el("span", { class: "count", text: String(stats.favorites) }));
-  }
+  navCount("#/favorites", stats.favorites);
+  navCount("#/groups", stats.groups);
+  navCount("#/tags", stats.tags);
+}
+
+function navCount(href, value) {
+  const link = els.nav.querySelector(`[href="${href}"]`);
+  if (!link) return;
+  const existing = link.querySelector(".count");
+  if (existing) existing.remove();
+  if (value) link.append(el("span", { class: "count", text: String(value) }));
 }
 
 // ------------------------------------------------------------------ add files

@@ -106,7 +106,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 5.1 | Сессии | cookie-сессия для медиа-запросов | `feat(auth): session cookie so media subresources stay authorized` | ✅ |
 | 6 | Frontend: обзор | оболочка, темы, логин, masonry + infinite scroll, избранное, ленты группы/тега, просмотр only-read, быстрый «Add» | `feat(web): pinterest-style masonry feed with infinite scroll` | ✅ |
 | 7 | Frontend: просмотр/добавление | просмотр: редактирование, удаление с подтверждением, зум, группы/теги прямо в модалке; полная форма загрузки §5.1–§5.3 (очередь файлов, dropzone, предзаполнение из метаданных файла) | `feat(web): viewer modal, prompt copy and upload form` | ✅ |
-| 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ⬜ |
+| 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ✅ |
 | 9 | Тесты | unit + end-to-end через реальный HTTP | `test: unit and end-to-end coverage of core flows` | ⬜ |
 | 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` | ⬜ |
 | 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` | ⬜ |

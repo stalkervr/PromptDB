@@ -17,6 +17,22 @@ export function applyTheme() {
   document.documentElement.dataset.themeMode = mode;
 }
 
+export function setMode(next) {
+  if (!MODES.includes(next)) return mode;
+  mode = next;
+  try {
+    localStorage.setItem(STORAGE_KEY, mode);
+  } catch (error) {
+    /* storage unavailable: theme stays for this page only */
+  }
+  applyTheme();
+  return mode;
+}
+
+export function themeModes() {
+  return MODES;
+}
+
 export function nextMode() {
   mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
   try {
