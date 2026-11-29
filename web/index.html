@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PromptDB — AI prompt library</title>
+<meta name="description" content="Self-hosted library of AI prompts with images and video.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles/app.css">
+<script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21s-8-4.9-8-10.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 3.6C20 16.1 12 21 12 21z"/></symbol>
+  <symbol id="i-groups" viewBox="0 0 24 24"><path d="M3 5h7v7H3zm11 0h7v4h-7zm0 6h7v8h-7zM3 14h7v5H3z"/></symbol>
+  <symbol id="i-tags" viewBox="0 0 24 24"><path d="M3 3h8l10 10-8 8L3 11zm4 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3H9l-.3 2.9a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4L2.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.5 7.5 0 0 0 1.7 1L9 21h6l.3-2.9a7.5 7.5 0 0 0 1.7-1l2.4 1 2-3.4zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm8.5 12.6 3.9 3.9-1.4 1.4-3.9-3.9z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 3h10a2 2 0 0 1 2 2v12h-2V5H9zM5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M11 3h2v9h4l-5 6-5-6h4zM4 19h16v2H4z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M3 17.2 15.8 4.4l1.8 1.8L4.8 19H3zM17.4 2.8l3.8 3.8-1.8 1.8-3.8-3.8z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M7 4h10l1 3h3v2h-2v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9H3V7h3zM9 11v8h2v-8zm4 0v8h2v-8z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.4 5 6 6 6-6L20 6.4l-6 6 6 6-1.6 1.6-6-6-6 6L4.8 18.4l6-6-6-6z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M4 5h11a2 2 0 0 1 2 2v2l4-3v12l-4-3v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm4 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm-3 10h14l-4-6-4 5-2-2z"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 16V5a7 7 0 0 1 0 14z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M3 4h18a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-7v3h4v2H6v-2h4v-3H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0 2c-5 0-9 2.7-9 6v2h18v-2c0-3.3-4-6-9-6z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15.4 3.4 7 12l8.4 8.6 1.6-1.6L10.1 12l6.9-7z"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M8.6 3.4 17 12l-8.4 8.6L7 19l6.9-7L7 5z"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><path d="M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm9.7 12.3 3.3 3.3-1.4 1.4-3.3-3.3zM9 9v2H7v2h2v2h2v-2h2v-2h-2V9z"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M4 3h9v2H6v14h7v2H4zM14.6 7.6 19 12l-4.4 4.4-1.4-1.4 2-2H9v-2h6.2l-2-2z"/></symbol>
+</svg>
+
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="#/">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">PromptDB</span>
+  </a>
+  <nav class="nav" id="nav" aria-label="Primary navigation">
+    <a class="nav-item" href="#/"><svg class="icon"><use href="#i-home"/></svg><span>Home</span></a>
+    <a class="nav-item" href="#/favorites"><svg class="icon"><use href="#i-heart"/></svg><span>Favorites</span></a>
+    <a class="nav-item" href="#/groups"><svg class="icon"><use href="#i-groups"/></svg><span>Groups</span></a>
+    <a class="nav-item" href="#/tags"><svg class="icon"><use href="#i-tags"/></svg><span>Tags</span></a>
+  </nav>
+  <div class="sidebar-foot" id="sidebar-stats"></div>
+</aside>
+
+<header class="topbar">
+  <button class="icon-button topbar-menu" id="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false">
+    <svg class="icon"><use href="#i-menu"/></svg>
+  </button>
+  <form class="search" id="search-form" role="search">
+    <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="search-input" name="q" type="search" placeholder="Search prompts, titles, tags, models…"
+           autocomplete="off" spellcheck="false" aria-label="Search the library">
+    <button class="icon-button search-clear" id="search-clear" type="button" aria-label="Clear search" hidden>
+      <svg class="icon"><use href="#i-close"/></svg>
+    </button>
+  </form>
+  <div class="filters" id="filters">
+    <div class="segmented" id="type-filter" role="group" aria-label="Media type">
+      <button class="chip" type="button" data-type="" aria-pressed="true">All</button>
+      <button class="chip" type="button" data-type="image">Images</button>
+      <button class="chip" type="button" data-type="video">Videos</button>
+    </div>
+    <label class="select">
+      <span class="visually-hidden">Sort</span>
+      <select id="sort-select">
+        <option value="created_desc">Newest first</option>
+        <option value="created_asc">Oldest first</option>
+        <option value="title_asc">Title A–Z</option>
+        <option value="title_desc">Title Z–A</option>
+        <option value="updated_desc">Recently edited</option>
+      </select>
+    </label>
+    <button class="button ghost small" id="reset-filters" type="button" hidden>Clear filters</button>
+  </div>
+  <div class="topbar-actions">
+    <button class="button primary" id="add-button" type="button">
+      <svg class="icon"><use href="#i-plus"/></svg><span>Add</span>
+    </button>
+    <button class="icon-button" id="theme-toggle" type="button" aria-label="Theme: system">
+      <svg class="icon"><use href="#i-theme"/></svg>
+    </button>
+    <button class="icon-button user-button" id="user-button" type="button" aria-label="Account" hidden>
+      <svg class="icon"><use href="#i-user"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="main" id="main">
+  <div class="active-filter" id="active-filter" hidden></div>
+  <section class="feed-view" id="feed-view">
+    <div class="feed" id="feed"></div>
+    <div class="feed-status" id="feed-status"></div>
+    <div class="feed-sentinel" id="feed-sentinel"></div>
+  </section>
+  <section class="panel-view" id="panel-view" hidden></section>
+</main>
+
+<div class="toast-root" id="toast-root" role="status" aria-live="polite"></div>

@@ -9,7 +9,7 @@ from pathlib import Path
 from ..errors import Forbidden, NotFound
 from .response import Response
 
-_CACHE_TYPES = {".css": "public, max-age=86400", ".js": "public, max-age=86400"}
+_CACHE_TYPES = {".css": "no-cache", ".js": "no-cache"}  # ETag revalidation: updates apply at once
 
 
 def serve_static(static_dir: Path, url_path: str, *, if_none_match: str | None = None) -> Response:

@@ -79,7 +79,11 @@ data/  (один volume)
 ## 5. Безопасность (§13)
 
 HTTP Basic (отключаемый `AUTH_ENABLED=false`), пароль — `hashlib.scrypt`,
-константное сравнение; whitelist расширений и MIME, проверка «магии» файла,
+константное сравнение. Так как браузер не отправляет заголовок `Authorization`
+для `<img>`/`<video>`, успешный логин дополнительно выдаёт HttpOnly cookie
+`promptdb_session` с opaque-токеном (в БД хранится только SHA-256 токена, срок —
+30 дней, отзыв при logout); медиа-запросы проходят по Basic **или** по этой
+cookie. Все write-запросы к API требуют заголовок `X-Requested-With`. whitelist расширений и MIME, проверка «магии» файла,
 лимит размера; сгенерированные имена файлов (`<id>.<ext>`), никакого
 пользовательского пути на диске; параметры SQL только через placeholders;
 HTML экранируется на клиенте (`textContent`); `X-Content-Type-Options`,
@@ -89,20 +93,27 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 
 ## 6. Этапы
 
-| # | Этап | Результат | Коммит |
-|---|---|---|---|
-| 0 | Инициализация | `.gitignore`, план | `chore: initialize repository and development plan` |
-| 1 | Каркас backend | config, db, миграции, схема | `feat(db): configuration, sqlite schema and migrations` |
-| 2 | HTTP-слой | сервер, роутер, запрос/ответ, multipart, static, auth | `feat(web): http server, router, multipart and basic auth` |
-| 3 | Медиа-слой | загрузка, валидация, миниатюры, видео-метаданные | `feat(media): upload store, thumbnails and video metadata` |
-| 4 | API материалов | CRUD, фильтры, поиск, пагинация | `feat(api): items CRUD with search, filters and pagination` |
-| 5 | API групп/тегов | CRUD, связи, избранное, статистика | `feat(api): groups, tags, favorites and stats endpoints` |
-| 6 | Frontend: лента | layout, masonry, infinite scroll | `feat(web): pinterest-style masonry feed with infinite scroll` |
-| 7 | Frontend: просмотр/добавление | модалка, копирование промтов, форма загрузки | `feat(web): viewer modal, prompt copy and upload form` |
-| 8 | Frontend: organization | группы, теги, избранное, настройки, темы | `feat(web): groups, tags, favorites, settings and theming` |
-| 9 | Тесты | unit + end-to-end через реальный HTTP | `test: unit and end-to-end coverage of core flows` |
-| 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` |
-| 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` |
+Статус: ✅ завершён (коммит), ⏳ в работе, ⬜ ожидается.
+
+| # | Этап | Результат | Коммит | Статус |
+|---|---|---|---|---|
+| 0 | Инициализация | `.gitignore`, план | `chore: initialize repository and development plan` | ✅ |
+| 1 | Каркас backend | config, db, миграции, схема | `feat(db): configuration, sqlite schema and migrations` | ✅ |
+| 2 | HTTP-слой | сервер, роутер, запрос/ответ, multipart, static, auth | `feat(web): http server, router, multipart and basic auth` | ✅ |
+| 3 | Медиа-слой | загрузка, валидация, миниатюры, видео-метаданные | `feat(media): upload store, thumbnails and video metadata` | ✅ |
+| 4 | API материалов | CRUD, фильтры, поиск, пагинация | `feat(api): items CRUD with search, filters and pagination` | ✅ |
+| 5 | API групп/тегов | CRUD, связи, избранное, статистика | `feat(api): groups, tags, favorites and stats endpoints` | ✅ |
+| 5.1 | Сессии | cookie-сессия для медиа-запросов | `feat(auth): session cookie so media subresources stay authorized` | ✅ |
+| 6 | Frontend: обзор | оболочка, темы, логин, masonry + infinite scroll, избранное, ленты группы/тега, просмотр only-read, быстрый «Add» | `feat(web): pinterest-style masonry feed with infinite scroll` | ✅ |
+| 7 | Frontend: просмотр/добавление | просмотр: редактирование, удаление, зум; полная форма загрузки | `feat(web): viewer modal, prompt copy and upload form` | ⬜ |
+| 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ⬜ |
+| 9 | Тесты | unit + end-to-end через реальный HTTP | `test: unit and end-to-end coverage of core flows` | ⬜ |
+| 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` | ⬜ |
+| 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` | ⬜ |
+
+Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
+шаблонах не генерируются атрибуты `style=""`, динамические размеры задаются
+через CSSOM (`element.style.…`); данные выводятся только через `textContent`.
 
 ## 7. Стратегия проверки
 

@@ -1,0 +1,90 @@
+"""Guards for the frontend: the app shell, its ES modules and DOM/icon contracts.
+
+There is no JS test runner in the image (no bundler, no node_modules), so these
+checks run in Python: they fail loudly when a rename breaks the shell, exactly the
+kind of breakage that would otherwise appear only as a blank page in the browser.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+from tests.support import Client, TempStorage
+
+WEB_DIR = Path(__file__).resolve().parents[2] / "web"
+
+
+class ServedShellTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage(static_dir=WEB_DIR)
+        self.addCleanup(self.storage.cleanup)
+        self.client = Client(self.storage.app(), credentials=None)
+
+    def test_index_html_is_the_app_shell(self) -> None:
+        response = self.client.get("/")
+        self.assertEqual(response.status, 200)
+        self.assertIn("text/html", response.header("content-type") or "")
+        self.assertIn("PromptDB", response.text)
+        self.assertIn('type="module" src="/js/main.js"', response.text)
+
+    def test_every_asset_referenced_by_the_shell_is_served(self) -> None:
+        html = self.client.get("/").text
+        references = sorted(set(re.findall(r'(?:src|href)="(/[^"?#]+)"', html)))
+        self.assertTrue(references)
+        for reference in references:
+            response = self.client.get(reference)
+            self.assertEqual(response.status, 200, f"{reference} is not served")
+
+    def test_static_assets_revalidate_with_etag(self) -> None:
+        first = self.client.get("/js/main.js")
+        etag = first.header("etag")
+        self.assertTrue(etag)
+        again = self.client.request("GET", "/js/main.js", headers={"If-None-Match": etag})
+        self.assertEqual(again.status, 304)
+
+
+class ModuleContractTests(unittest.TestCase):
+    def modules(self) -> dict[str, str]:
+        return {path.name: path.read_text(encoding="utf-8") for path in sorted((WEB_DIR / "js").glob("*.js"))}
+
+    def test_local_imports_resolve(self) -> None:
+        modules = self.modules()
+        self.assertIn("main.js", modules)
+        for name, text in modules.items():
+            for target in re.findall(r'from\s+"(\./[^"]+)"', text):
+                self.assertTrue((WEB_DIR / "js" / target.lstrip("./")).is_file(), f"{name} imports missing {target}")
+
+    def test_element_ids_exist_in_the_shell(self) -> None:
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        declared = set(re.findall(r'id="([^"]+)"', html))
+        for name, text in self.modules().items():
+            for element_id in re.findall(r'getElementById\("([^"]+)"\)', text):
+                self.assertIn(element_id, declared, f"{name} looks up unknown id #{element_id}")
+
+    def test_icons_exist_in_the_svg_sprite(self) -> None:
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        symbols = set(re.findall(r'<symbol id="i-([a-z-]+)"', html))
+        for name, text in self.modules().items():
+            for icon_name in re.findall(r'icon\("([a-z-]+)"', text):
+                self.assertIn(icon_name, symbols, f"{name} uses unknown icon i-{icon_name}")
+
+    def test_no_inline_style_attributes_are_generated(self) -> None:
+        # CSP ships style-src 'self' without 'unsafe-inline', so templates must not
+        # emit style="..."; dynamic sizing goes through the CSSOM instead.
+        for name, text in {**self.modules(), "index.html": (WEB_DIR / "index.html").read_text(encoding="utf-8")}.items():
+            self.assertNotIn('style="', text, f"{name} emits an inline style attribute")
+
+    def test_upload_picker_accepts_supported_formats(self) -> None:
+        from app.media.formats import IMAGE_FORMATS, VIDEO_FORMATS
+
+        accepted = re.search(r'ACCEPT = "([^"]+)"', self.modules()["upload.js"]).group(1)
+        declared = {item.strip() for item in accepted.split(",")}
+        server_mimes = set(IMAGE_FORMATS.values()) | set(VIDEO_FORMATS.values())
+        for mime in sorted(server_mimes):
+            self.assertIn(mime, declared, f"{mime} is not selectable in the file picker")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    unittest.main()
