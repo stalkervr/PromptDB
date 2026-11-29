@@ -22,6 +22,18 @@ from app.config import Config
 from app.web.server import PromptDBHandler
 
 
+#: variables set for the host (compose, scripts, docs) rather than for the app
+HOST_ONLY_VARS = {
+    "PROMPTDB_BIND",
+    "PROMPTDB_DATA_HOST",
+    "PROMPTDB_UID",
+    "PROMPTDB_GID",
+    "PROMPTDB_BACKUP_DIR",
+    "PROMPTDB_BACKUP_KEEP",
+    "PROMPTDB_PASSWORD",
+}
+
+
 def make_config(root: Path, **overrides) -> Config:
     values: dict[str, Any] = dict(
         data_dir=root / "data",

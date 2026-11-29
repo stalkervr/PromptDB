@@ -18,21 +18,10 @@ from pathlib import Path
 
 from app.media import metadata
 from app.media.formats import sniff
-from tests.support import Client, LibraryTestCase, sample_jpeg, sample_png
+from tests.support import HOST_ONLY_VARS, Client, LibraryTestCase, sample_jpeg, sample_png
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
-
-#: variables compose/.env.example set for the host, not for the application
-HOST_ONLY_VARS = {
-    "PROMPTDB_BIND",
-    "PROMPTDB_DATA_HOST",
-    "PROMPTDB_UID",
-    "PROMPTDB_GID",
-    "PROMPTDB_BACKUP_DIR",
-    "PROMPTDB_BACKUP_KEEP",
-    "PROMPTDB_PASSWORD",
-}
 
 
 def run(*argv: str) -> subprocess.CompletedProcess:

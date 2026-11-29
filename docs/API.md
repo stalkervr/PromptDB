@@ -1,0 +1,213 @@
+# JSON API
+
+Все эндпоинты — под `/api`. Формат — JSON в UTF-8; ответы не содержат HTML.
+Примеры ниже рассчитаны на `http://127.0.0.1:8765`.
+
+## Общие правила
+
+**Аутентификация.** Два равноценных способа:
+
+- HTTP Basic: `PROMPTDB_USERNAME` + пароль (нужен скриптам и `curl`).
+- Cookie `promptdb_session` — выдаётся `POST /api/login`; обязательна для
+  `<img>`/`<video>` в браузере, которые не умеют слать Basic-заголовок.
+
+`AUTH_ENABLED=false` — аутентификация не требуется нигде.
+
+**CSRF.** Все мутации (`POST`, `PUT`, `PATCH`, `DELETE`) над `/api` и `/media`
+требуют заголовок `X-Requested-With` (значение любое). Без него — `403 forbidden`.
+
+**Ошибки.** Единая форма:
+
+```json
+{"error": {"code": "validation_error", "message": "steps must be an integer"}}
+```
+
+| Код | HTTP | Когда |
+|---|---|---|
+| `bad_request` | 400 | некорректный запрос, битый multipart, некорректный `limit`/`sort` |
+| `forbidden` | 403 | у мутации нет заголовка `X-Requested-With` |
+| `unauthorized` | 401 | нет/неверных учётных данных |
+| `not_found` | 404 | нет элемента, группы, тега, загрузки, файла на диске |
+| `method_not_allowed` | 405 | путь существует, метода нет |
+| `conflict` | 409 | дубликат имени группы/тега |
+| `payload_too_large` | 413 | файл больше `PROMPTDB_MAX_UPLOAD_MB`, тело больше лимита |
+| `unsupported_media_type` | 415 | формат не из белого списка |
+| `validation_error` | 422 | поля не проходят проверку |
+
+**Пагинация.** Единая пара `limit`/`offset` и ответ с `total`, `has_more`.
+`limit` ленты — 1…500 (по умолчанию из настроек), `offset` — до 1 000 000 000;
+за пределами конца — пустой `items` при корректном `200`.
+
+## Служебные
+
+| Метод | Назначение |
+|---|---|
+| `GET /api/health` | `{status, version, time, search_engine}` — публичный, используется healthcheck'ом |
+
+Публичны только `/api/health` и `/api/session`; всё остальное под `/api` требует
+аутентификации.
+| `GET /api/session` | `{authenticated, auth_enabled, username}` — публичный |
+| `POST /api/login` | `{username, password}` → `{authenticated, username, cookie: true}` + `Set-Cookie`. Требует Basic-учётные данные в заголовке: эндпоинт меняет Basic на cookie-сессию |
+| `POST /api/logout` | сбрасывает cookie |
+| `GET /api/stats` | счётчики и объём хранилища |
+| `GET /api/settings` | эффективные настройки |
+| `PUT /api/settings` | меняет `thumbnail_max_edge` (64–2048) и `items_per_page` (1–500) |
+
+Значения, сохранённые через `PUT /api/settings`, хранятся в базе и имеют приоритет
+над переменными окружения.
+
+`GET /api/stats`:
+
+```json
+{"items": 1284, "images": 1200, "videos": 84, "favorites": 61, "with_prompt": 1198,
+ "groups": 12, "tags": 340,
+ "storage": {"total_bytes": 4123456789,
+             "kinds": {"originals": {"files": 1284, "bytes": 3900000000},
+                       "thumbs": {"files": 1284, "bytes": 120000000},
+                       "previews": {"files": 84, "bytes": 21000000},
+                       "uploads": {"files": 0, "bytes": 0}},
+             "database_bytes": 1048576}}
+```
+
+## Загрузка файла → создание элемента
+
+Загрузка и создание — два шага, чтобы метаданные можно было показать и
+отредактировать до появления элемента в ленте.
+
+```bash
+curl -u admin:secret -H 'X-Requested-With: fetch' \
+     -F file=@image.png http://127.0.0.1:8765/api/uploads
+```
+
+`201` →
+
+```json
+{"upload_id": "6f2c…", "media_type": "image", "mime_type": "image/png",
+ "file_size": 2048576, "width": 1024, "height": 1024, "duration": null,
+ "original_name": "image.png",
+ "metadata_hints": {"prompt": "a red fox in the snow", "negative_prompt": "blurry",
+                    "model_name": "dreamlike-xl", "seed": "41526899484532",
+                    "sampler": "DPM++ 2M Karras", "steps": 28, "cfg_scale": 7.5,
+                    "extra_parameters": {}}}
+```
+
+Формат определяется по магическим байтам, расширение и заявленный MIME только
+подтверждают выбор; неподписанный под расширение файл — `415`. Вместо multipart
+можно отправить тело файла (`Content-Type: image/png`), имя — в `?name=` или
+`Content-Disposition`.
+
+`GET /api/uploads/{upload_id}` — проверка, что загрузка ещё жива;
+`DELETE /api/uploads/{upload_id}` — отменить (`204`). Неиспользованные загрузки
+удаляются автоматически через 6 часов.
+
+Создание элемента:
+
+```bash
+curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/json' \
+  -d '{"upload_id":"6f2c…","title":"Fox","use_metadata_hints":true,
+       "tags":["animals","snow"],"groups":["Winter"],"is_favorite":true}' \
+  http://127.0.0.1:8765/api/items
+```
+
+`201` → полный объект элемента. Поля: `upload_id` (обязательно), `title`,
+`description`, `prompt`, `negative_prompt`, `model_name`, `seed`, `sampler`,
+`steps`, `cfg_scale`, `extra_parameters` (объект), `is_favorite`,
+`use_metadata_hints` (подставить значения из `metadata_hints`, если поля не
+переданы явно), `groups[]` и `tags[]` — имена **или** числовые id; неизвестные
+имена создают группу/тег.
+
+## Лента и поиск
+
+`GET /api/items`
+
+| Параметр | Значения |
+|---|---|
+| `q` | полнотекстовый запрос (FTS5, при отсутствии — `LIKE`); не-латиница поддерживается |
+| `type` | `image` \| `video` \| `all` |
+| `favorite` | `1` — только избранное |
+| `group`, `tag` | id; повторяется несколько раз |
+| `group_match`, `tag_match` | `any` (по умолчанию) \| `all` |
+| `model` | точное имя модели без учёта регистра |
+| `has_prompt` | `1` — только с непустым промптом |
+| `sort` | `created_desc` (default), `created_asc`, `updated_desc`, `updated_asc`, `title_asc`, `title_desc`, `id_desc` |
+| `limit`, `offset` | пагинация |
+
+Ответ: `{items, total, limit, offset, has_more, filters}`. Элемент ленты:
+
+```json
+{"id": 1042, "title": "Fox", "media_type": "image", "mime_type": "image/png",
+ "file_size": 2048576, "width": 1024, "height": 1024, "duration": null,
+ "is_favorite": true, "has_prompt": true, "model_name": "dreamlike-xl",
+ "created_at": "2026-11-29T10:00:00.000+00:00", "updated_at": "2026-11-29T10:05:12.000+00:00",
+ "thumb_url": "/api/items/1042/thumb?v=2026-11-29T10:05:12.000%2B00:00",
+ "preview_url": null, "file_url": "/api/items/1042/file", "aspect_ratio": 1.0,
+ "groups": [{"id": 3, "name": "Winter", "item_count": 12}],
+ "tags": [{"id": 7, "name": "animals", "count": 40}]}
+```
+
+`?v=` — ключ кэша миниатюры, меняется при правке элемента.
+
+## Элемент
+
+| Метод | Что делает |
+|---|---|
+| `GET /api/items/{id}` | полный объект |
+| `PATCH`/`PUT /api/items/{id}` | частичное обновление тех же полей, что и при создании; `upload_id` заменяет файл (нельзя заменить изображение видео) |
+| `DELETE /api/items/{id}` | `204`; удаляет файл, миниатюру и превью |
+| `POST /api/items/{id}/favorite` | `{is_favorite: true\|false}` |
+| `POST /api/items/{id}/groups` · `DELETE /api/items/{id}/groups/{group_id}` | связи с группами |
+| `POST /api/items/{id}/tags` · `DELETE /api/items/{id}/tags/{tag_id}` | связи с тегами |
+
+В детали добавлены `description`, `prompt`, `negative_prompt`, `seed`, `sampler`,
+`steps`, `cfg_scale`, `file_name`, `extra_parameters` (объект или `null`),
+`has_thumb`, `has_preview`.
+
+## Файлы
+
+| Путь | Примечание |
+|---|---|
+| `GET`/`HEAD /api/items/{id}/file` | оригинал; `?download=1` — `Content-Disposition: attachment` |
+| `GET /api/items/{id}/thumb` | миниатюра; `Cache-Control: public, max-age=31536000, immutable` |
+| `GET /api/items/{id}/preview` | превью-кадр видео |
+
+Путь на диске берётся из строки базы, поэтому path traversal структурно невозможен.
+Поддержаны `ETag`/`If-None-Match` (`304`), `Accept-Ranges: bytes` и `Range` → `206`
+(для `bytes=0-` возвращается `200`, некорректный диапазон — `416`).
+
+## Группы
+
+| Метод | Что делает |
+|---|---|
+| `GET /api/groups` | `?limit&offset&sort=name\|items_desc\|created_desc\|created_asc&q` → `{groups, total, limit, offset}` |
+| `POST /api/groups` | `{name, description?, cover_media_id?}` → `201`; дубликат имени — `409` |
+| `GET /api/groups/{id}` | строка группы |
+| `PATCH`/`PUT /api/groups/{id}` | `{name?, description?, cover_media_id? \| null}` — обложка |
+| `DELETE /api/groups/{id}` | `204`; материалы **не** удаляются |
+| `GET /api/groups/{id}/items` | лента группы с теми же фильтрами и пагинацией, что у `/api/items` |
+
+Строка группы: `{id, name, description, cover_media_id, cover_thumb_url, item_count, created_at}`.
+
+## Теги
+
+| Метод | Что делает |
+|---|---|
+| `GET /api/tags` | `?limit&sort=popular\|name\|created_desc&q` → `{tags, total}` |
+| `GET /api/tags/popular` | `{tags}` — самые употребимые теги (`?limit=40&q=`) |
+| `POST /api/tags` | `{name}` → `201` |
+| `GET /api/tags/{id}` | `{id, name, created_at, count}` |
+| `PATCH`/`PUT /api/tags/{id}` | `{name}` — переименование; совпадение с существующим тегом (без учёта регистра) **объединяет** теги, остаётся исходное написание. `{merge_into: <id>}` — явное объединение |
+| `DELETE /api/tags/{id}` | `204`; у материалов теги снимаются |
+| `GET /api/tags/{id}/items` | лента материалов с тегом |
+
+## Пример: загрузка видео с Range-воспроизведением
+
+```bash
+curl -u admin:secret -H 'X-Requested-With: fetch' -F file=@clip.mp4 \
+  http://127.0.0.1:8765/api/uploads
+# → media_type: "video", duration, width/height из ffprobe
+curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/json' \
+  -d '{"upload_id":"…","title":"Clip"}' http://127.0.0.1:8765/api/items
+curl -u admin:secret -H 'Range: bytes=0-1023' \
+  -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8765/api/items/1043/file
+# 206
+```

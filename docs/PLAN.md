@@ -109,7 +109,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ✅ |
 | 9 | Тесты | 149 тестов: unit + end-to-end через реальный обработчик | `test: unit and end-to-end coverage of core flows` | ✅ |
 | 10 | Деплой | multi-stage Dockerfile, compose с healthcheck и non-root, `.env.example`, `Makefile`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/seed_demo.py` | `build: docker compose deployment and backup scripts` | ✅ |
-| 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` | ⬜ |
+| 11 | Документация | README (быстрый старт, конфигурация, безопасность) + `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/BACKUP.md` | `docs: installation, configuration, backup and restore guides` | ✅ |
 
 Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
 шаблонах не генерируются атрибуты `style=""`, динамические размеры задаются
@@ -153,6 +153,12 @@ FTS5, экранирование `%`/`_`, не-латиница, некорре�
 дефекта: `$work/db` не создавался перед снимком, `grep -q` в пайплайне обрывал `tar`
 по SIGPIPE (ошибочный вердикт «это не бэкап»), а метка архива с точностью до секунды
 склейла несколько бэкапов в один файл.
+
+`backend/tests/test_docs.py` (6 тестов) держит документацию в согласии с деревом:
+относительные ссылки ведут на существующие файлы, упомянутые `make`-цели объявлены в
+`Makefile`, упоминаемые скрипты существуют и исполняемы, все названные переменные
+реально читаются `app/config.py` (или относятся к хосту), а ссылка на гайд из
+интерфейса ведёт на несуществующий файл не может.
 
 Docker-сборка проверяется пользователем
 в среде с сетью: `docker compose up -d` (в песочнице разработки демон Docker недоступен).

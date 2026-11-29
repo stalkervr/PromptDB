@@ -1,0 +1,149 @@
+# PromptDB
+
+Self-hosted библиотека AI-промптов и медиа: Pinterest-подобная лента, полнотекстовый
+поиск по промптам, группы и теги, избранное, миниатюры, видео с Range-стримингом.
+Один процесс Python без внешних сервисов, одна база SQLite, один volume с файлами.
+
+- Не нужен ни Node, ни Redis, ни облако: runtime-зависимость ровно одна — Pillow.
+- Промпты, negative prompt, seed, sampler, steps, CFG и модель подтягиваются из
+  метаданных файлов Stable Diffusion / A1111 / ComfyUI автоматически.
+- Всё хранится локально: `library.db` + оригиналы, миниатюры и превью в одном каталоге.
+- Интерфейс: masonry-лента с бесконечной прокруткой, просмотр с копированием промпта,
+  поиск и фильтры, панели групп/тегов, настройки, светлая и тёмная темы.
+
+## Быстрый старт (Docker)
+
+```bash
+cp .env.example .env
+docker compose up -d          # или: make up
+docker compose logs promptdb  # если пароль не задан — вот тут одноразовый пароль
+```
+
+Открыть <http://127.0.0.1:8765>. Логин — `PROMPTDB_USERNAME` (по умолчанию `admin`).
+
+Если `PROMPTDB_PASSWORD_HASH` пустой, приложение при старте генерирует одноразовый
+пароль и печатает его в лог контейнера. Чтобы задать свой:
+
+```bash
+make hash-password                                  # запросит пароль, выведет scrypt-хэш
+# PROMPTDB_PASSWORD_HASH=<хэш>  — в .env
+docker compose up -d
+```
+
+Хотите наполнить библиотеку демо-материалом:
+
+```bash
+make seed    # scripts/seed_demo.py генерирует изображения и загружает их в instance
+```
+
+Данные лежат в `./data` (настраивается через `PROMPTDB_DATA_HOST`): `library.db`,
+`originals/`, `thumbs/`, `previews/`, `uploads/`. Это единственный каталог, который
+нужно резервировать — см. [docs/BACKUP.md](docs/BACKUP.md).
+
+## Установка без Docker
+
+Нужен Python 3.12+ и Pillow; `ffmpeg`/`ffprobe` опциональны (нужны только для
+превью-кадров видео).
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r backend/requirements.txt
+
+cd backend
+python3 -m app hash-password          # → PROMPTDB_PASSWORD_HASH
+export PROMPTDB_USERNAME=admin PROMPTDB_PASSWORD_HASH='<хэш>'
+python3 -m app migrate                # схема + FTS5
+python3 -m app serve                  # http://0.0.0.0:8765
+python3 -m app stats                  # счётчики библиотеки
+```
+
+По умолчанию база и файлы создаются в `./data` относительно каталога запуска;
+`PROMPTDB_HOME` меняет этот корень, каждый путь — отдельно
+(`PROMPTDB_DATA_DIR`, `PROMPTDB_DB_PATH`, `PROMPTDB_ORIGINALS_DIR`, …).
+
+## Конфигурация
+
+Все переменные окружения читаются в `backend/app/config.py`; полный список с
+комментариями — [.env.example](.env.example).
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `PROMPTDB_HOST` / `PROMPTDB_PORT` | `0.0.0.0` / `8765` | адрес и порт сервера |
+| `PROMPTDB_DATA_DIR` | `./data` | каталог библиотеки (БД + медиа) |
+| `PROMPTDB_DB_PATH`, `PROMPTDB_{ORIGINALS,THUMBS,PREVIEWS,UPLOADS}_DIR` | внутри `DATA_DIR` | разнести хранилища по дискам |
+| `PROMPTDB_STATIC_DIR` | `./web` | каталог фронтенда |
+| `PROMPTDB_BASE_URL` | пусто | внешний URL за reverse-proxy с префиксом |
+| `PROMPTDB_MAX_UPLOAD_MB` | `100` | потолок размера одного файла |
+| `PROMPTDB_ITEMS_PER_PAGE` | `60` | размер страницы ленты |
+| `PROMPTDB_THUMBNAIL_MAX_EDGE` | `480` | длинная сторона миниатюры, px |
+| `AUTH_ENABLED` | `true` | `false` — отключить аутентификацию (только LAN) |
+| `PROMPTDB_USERNAME`, `PROMPTDB_PASSWORD_HASH`, `PROMPTDB_AUTH_REALM` | `admin`, пусто, `PromptDB` | HTTP Basic + вход в интерфейс |
+| `PROMPTDB_COOKIE_SECURE` | `false` | `true` за HTTPS — cookie только по TLS |
+| `PROMPTDB_FFMPEG_PATH`, `PROMPTDB_FFPROBE_PATH` | `ffmpeg`, `ffprobe` | пути к бинарникам |
+| `PROMPTDB_LOG_LEVEL` | `info` | `debug` / `info` / `warning` / `error` |
+
+`PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_UID`, `PROMPTDB_GID`,
+`PROMPTDB_BACKUP_DIR`, `PROMPTDB_BACKUP_KEEP` относятся к compose и скриптам, а не
+к приложению.
+
+Размеры миниатюр и страницы ленты можно менять в интерфейсе (Настройки) — сохранённое
+значение в базе важнее переменной окружения.
+
+## Команды
+
+```bash
+make            # список целей
+make up down restart logs ps      # жизненный цикл контейнера
+make test       # 164 теста backend (unittest)
+make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
+make check      # test + js-check
+make backup     # снимок библиотеки в ./backups
+make restore    # восстановление из ./backups/latest.tar.gz
+make perms      # chown ./data под пользователя контейнера
+```
+
+## Безопасность
+
+- По умолчанию порт публикуется только на `127.0.0.1`; TLS терминирует reverse proxy.
+- Пароль хранится как scrypt-хэш, сравнение constant-time; сессия — HttpOnly,
+  SameSite=Strict cookie на 30 дней (`PROMPTDB_COOKIE_SECURE` добавляет `Secure`).
+- Все мутации API требуют заголовок `X-Requested-With` (защита от CSRF для формы,
+  которая живёт на том же origin).
+- Ответы отдают CSP без `'unsafe-inline'`, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: SAMEORIGIN`; файл всегда берётся из базы, а не из пути в запросе.
+- `AUTH_ENABLED=false` — только для полностью доверенной сети.
+
+## Документация
+
+- [docs/PLAN.md](docs/PLAN.md) — план разработки и его выполнение.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — модули, модель данных, потоки.
+- [docs/API.md](docs/API.md) — JSON API: параметры, фильтры, коды ошибок.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — reverse proxy, HTTPS, обновления, uid/gid.
+- [docs/BACKUP.md](docs/BACKUP.md) — резервные копии и восстановление.
+- [PROMPT_LIBRARY_SPEC.md](PROMPT_LIBRARY_SPEC.md) — исходная спецификация.
+
+## Тесты
+
+```bash
+cd backend && python3 -m unittest discover -s tests -t .
+```
+
+Тесты гоняют настоящие HTTP-запросы через боевой `PromptDBHandler` (разбор запроса,
+роутер, auth, CSRF, framing ответа) с временным каталогом данных, исполняют
+`scripts/backup.sh` и `scripts/restore.sh` против реальной библиотеки, проверяют
+контракты фронтенда (импорты модулей, id из `index.html`, спрайт иконок) и саму
+dокументацию (ссылки, упоминаемые `make`-цели, переменные и пути из интерфейса).
+
+## Замечание про окружение разработки
+
+Репозиторий создавался в песочнице, где `.git` смонтирован только для чтения, поэтому
+рабочий каталог git лежит в `.git-alt`. Чтобы вернуть обычную схему, остановите
+индексирование и выполните:
+
+```bash
+mv .git-alt .git
+git status
+```
+
+После этого все команды `git` работают как обычно; `.git-alt/` уже исключён из
+`.gitignore`, самих коммитов это не касается — история полная.

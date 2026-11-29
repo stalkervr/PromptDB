@@ -1,0 +1,157 @@
+# Развёртывание
+
+## 1. Docker Compose (рекомендуется)
+
+Требования: Docker Engine 20.10+ и Compose v2. Сборка не требует Node — фронтенд
+отдаётся как есть.
+
+```bash
+cp .env.example .env      # или: make config
+docker compose up -d      # build + start
+docker compose ps         # STATUS должен стать "healthy"
+docker compose logs -f promptdb
+```
+
+При первом старте приложение применяет миграции и создаёт каталог данных.
+Если `PROMPTDB_PASSWORD_HASH` пустой, в логе появляется одноразовый пароль —
+скопировать его, войти, затем задать свой хэш (`make hash-password`) и
+перезапустить контейнер.
+
+Образ: multi-stage, базовый `python:3.12-slim`, Pillow ставится из колёс,
+`ffmpeg`/`ffprobe` — из apt. Процесс работает под пользователем `promptdb`
+(uid/gid 10001), с `init: true` и `no-new-privileges`. Порт по умолчанию
+публикуется только на `127.0.0.1:8765`.
+
+### Каталог данных и права
+
+Всё содержимое живёт в одном каталоге — `PROMPTDB_DATA_HOST` (по умолчанию `./data`):
+
+```
+data/
+├── library.db            SQLite (+ -wal/-shm пока сервер работает)
+├── originals/<xx>/…      исходники
+├── thumbs/<xx>/…         миниатюры
+├── previews/<xx>/…       превью видео
+└── uploads/              временные загрузки
+```
+
+Если контейнер пишет `unable to open database file` или `Permission denied`,
+совместите uid/gid с владельцем каталога:
+
+```bash
+make perms                        # chown -R 10001:10001 ./data
+# либо в .env: PROMPTDB_UID=$(id -u) PROMPTDB_GID=$(id -g), затем docker compose up -d
+```
+
+Можно доверить каталог Docker'у: заменить bind-mount на именованный volume
+(`promptdb-data:/data`) в `docker-compose.yml`.
+
+### Обновление
+
+```bash
+git pull
+docker compose build
+docker compose up -d
+```
+
+Миграции применяются автоматически при старте и идемпотентны; откат возможен
+вместе с восстановлением `data/` из резервной копии (см.
+[BACKUP.md](BACKUP.md)) — новые миграции не всегда совместимы со старой версией
+программы. Перед обновлением сделайте `make backup`.
+
+## 2. Без Docker (systemd)
+
+```bash
+python3 -m venv /opt/promptdb/venv
+/opt/promptdb/venv/bin/pip install -r backend/requirements.txt
+```
+
+`/etc/systemd/system/promptdb.service`:
+
+```ini
+[Unit]
+Description=PromptDB
+After=network.target
+
+[Service]
+Type=simple
+User=promptdb
+Group=promptdb
+WorkingDirectory=/srv/promptdb
+Environment=PROMPTDB_HOME=/srv/promptdb
+Environment=PROMPTDB_HOST=127.0.0.1
+Environment=PROMPTDB_PORT=8765
+Environment=PROMPTDB_PASSWORD_HASH=see-make-hash-password
+Environment=PYTHONPATH=/srv/promptdb/backend
+ExecStart=/opt/promptdb/venv/bin/python -m app serve
+Restart=always
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/srv/promptdb/data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`PYTHONPATH` указывает, где лежит пакет `app`; `PROMPTDB_HOME` задаёт корень для
+`data/` и `web/`. Миграции можно применить заранее:
+`python -m app migrate`.
+
+## 3. Reverse proxy и HTTPS
+
+Приложение не терминирует TLS. Пример Caddy:
+
+```
+library.example.com {
+    reverse_proxy 127.0.0.1:8765
+}
+```
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name library.example.com;
+    client_max_body_size 120m;          # больше, чем PROMPTDB_MAX_UPLOAD_MB
+    location / {
+        proxy_pass http://127.0.0.1:8765;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;    # крупные загрузки идут потоком
+    }
+}
+```
+
+После включения HTTPS обязательно:
+
+- `PROMPTDB_COOKIE_SECURE=true` — cookie сессии только по TLS;
+- `PROMPTDB_BIND=127.0.0.1` — наружу не публикуем порт напрямую;
+- потолок тела у proxy должен превышать `PROMPTDB_MAX_UPLOAD_MB`, иначе прокси
+  вернёт свой `413` раньше приложения.
+
+`PROMPTDB_BASE_URL` нужен, только если инстанс доступен под префиксом
+(`/promptdb/`).
+
+## 4. Диагностика
+
+| Симптом | Причина и действие |
+|---|---|
+| `STATUS unhealthy` в `docker compose ps` | приложение не отвечает на `/api/health`; смотреть `docker compose logs` |
+| `Permission denied` при старте | права на `data/` → `make perms` или `PROMPTDB_UID/GID` |
+| `search_engine: "like"` в `/api/health` | сборка SQLite без FTS5; поиск работает через `LIKE`, результаты чуть менее точные |
+| `database is locked` | второй писатель на том же файле (например, `sqlite3` CLI в той же папке); у приложения `busy_timeout = 30 s` |
+| у видео нет превью | в образе/хосте нет `ffmpeg`; проверьте `PROMPTDB_FFMPEG_PATH` |
+| `413` от nginx, а не от приложения | `client_max_body_size` меньше `PROMPTDB_MAX_UPLOAD_MB` |
+| миниатюри нет, `has_thumb: false` | в Pillow нет кодека нужного формата; миниатюра пишется в PNG/JPEG либо пропускается |
+| браузер снова спрашивает пароль | сессия живёт 30 дней; убедитесь, что cookie не отбрасывается (`PROMPTDB_COOKIE_SECURE` ≠ HTTPS) |
+
+Полезные команды:
+
+```bash
+docker compose exec promptdb stats            # счётчики и объём хранилища
+cd backend && python3 -m app stats            # то же на bare metal
+curl -s localhost:8765/api/health             # готовность и поисковый движок
+```
