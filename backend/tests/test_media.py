@@ -1,0 +1,336 @@
+"""Media layer: validation, thumbnails, containers, metadata extraction, storage."""
+
+from __future__ import annotations
+
+import io
+import struct
+import unittest
+import zlib
+from pathlib import Path
+
+from PIL import Image
+
+from app.errors import PayloadTooLarge, ValidationError
+from app.media import metadata, videos
+from app.media.formats import safe_display_name, sniff
+from app.media.images import make_thumbnail
+from app.media.storage import MediaStorage
+from app.media.uploads import UploadStore
+from .support import TempStorage
+
+
+def png_bytes(size=(300, 900), color=(10, 120, 220), text: dict[str, str] | None = None) -> bytes:
+    image = Image.new("RGBA", size, color + (255,))
+    buffer = io.BytesIO()
+    from PIL.PngImagePlugin import PngInfo
+
+    info = PngInfo()
+    for key, value in (text or {}).items():
+        info.add_text(key, value)
+    image.save(buffer, format="PNG", pnginfo=info)
+    return buffer.getvalue()
+
+
+def box(name: bytes, payload: bytes) -> bytes:
+    return struct.pack(">I", len(payload) + 8) + name + payload
+
+
+def fake_mp4(width: int = 1280, height: int = 720, duration: float = 12.5) -> bytes:
+    timescale = 1000
+    # version/flags, ctime, mtime, timescale, duration, then rate/volume/etc.
+    mvhd = (
+        bytes([0, 0, 0, 0])
+        + b"\x00" * 8
+        + struct.pack(">I", timescale)
+        + struct.pack(">I", int(duration * timescale))
+        + b"\x00" * 76
+    )
+    # version/flags, ctime+mtime, track_ID, reserved, duration
+    tkhd = bytes([0, 0, 0, 7]) + b"\x00" * 8 + struct.pack(">I", 1) + b"\x00" * 4 + struct.pack(">I", 500)
+    tkhd += b"\x00" * 8  # reserved
+    tkhd += b"\x00" * 2 + b"\x00" * 2 + b"\x00" * 2 + b"\x00" * 2  # layer, alt group, volume, reserved
+    tkhd += struct.pack(">9I", 0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000)
+    tkhd += struct.pack(">II", width << 16, height << 16)
+    trak = box(b"tkhd", tkhd)
+    moov = box(b"moov", box(b"mvhd", mvhd) + box(b"trak", trak))
+    ftyp = box(b"ftyp", b"isom" + b"\x00\x00\x02\x00" + b"isomiso2mp41")
+    return ftyp + moov + box(b"mdat", b"\x00" * 64)
+
+
+class StorageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.app_config = self.storage.config
+        self.media = MediaStorage(self.app_config)
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def test_paths_are_sharded_and_relative(self) -> None:
+        source = self.storage.root / "in.jpg"
+        source.write_bytes(b"data")
+        relative = self.media.move_into_place(source, "originals", 1042, ".jpg")
+        self.assertEqual(relative, "originals/12/1042.jpg")
+        self.assertFalse(source.exists())
+        self.assertEqual(self.media.absolute(relative).read_bytes(), b"data")
+
+    def test_absolute_blocks_traversal(self) -> None:
+        with self.assertRaises(Exception):
+            self.media.absolute("originals/../../../etc/passwd")
+
+    def test_unknown_kind_is_rejected(self) -> None:
+        with self.assertRaises(Exception):
+            self.media.absolute("evil/../x")
+
+    def test_stale_uploads_are_removed(self) -> None:
+        path = self.media.upload_path("a" * 32, ".png")
+        path.write_bytes(b"x")
+        self.assertEqual(self.media.cleanup_uploads(max_age_seconds=-1), 1)
+        self.assertFalse(path.exists())
+
+    def test_usage_stats(self) -> None:
+        shard = self.app_config.originals_dir / "01"
+        shard.mkdir(parents=True, exist_ok=True)
+        (shard / "7.jpg").write_bytes(b"12345")
+        usage = self.media.usage()
+        self.assertEqual(usage["originals"]["files"], 1)
+        self.assertEqual(usage["originals"]["bytes"], 5)
+
+
+class ImageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.media = MediaStorage(self.storage.config)
+        self.root = self.storage.root
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def test_thumbnail_keeps_aspect_ratio(self) -> None:
+        source = self.root / "tall.png"
+        source.write_bytes(png_bytes(size=(300, 900)))
+        original_bytes = source.read_bytes()
+        target = self.media.allocate("thumbs", 1, ".webp")
+        result = make_thumbnail(source, target, max_edge=120)
+        written = target.with_suffix(result.extension)
+        self.assertTrue(written.is_file(), f"thumbnail {result.extension} was not written")
+        self.assertIn(result.extension, {".webp", ".png", ".jpg"})
+        thumb = Image.open(written)
+        self.assertEqual(thumb.size, (40, 120))
+        self.assertEqual(source.read_bytes(), original_bytes, "original must not change")
+
+    def test_small_images_are_not_upscaled(self) -> None:
+        source = self.root / "small.png"
+        source.write_bytes(png_bytes(size=(30, 20)))
+        target = self.media.allocate("thumbs", 2, ".webp")
+        result = make_thumbnail(source, target, max_edge=120)
+        self.assertEqual(Image.open(target.with_suffix(result.extension)).size, (30, 20))
+
+    def test_preferred_extension_degrades_to_available_codecs(self) -> None:
+        from app.media.images import _preferred_extension
+
+        chosen = _preferred_extension(".webp", None)
+        self.assertIn(chosen, {".webp", ".png", ".jpg"})
+        self.assertEqual(_preferred_extension(".heic", None), chosen)
+
+    def test_jpeg_source_gets_jpeg_thumbnail(self) -> None:
+        source = self.root / "photo.jpg"
+        image = Image.new("RGB", (200, 100), (1, 2, 3))
+        image.save(source, format="JPEG", quality=80)
+        target = self.media.allocate("thumbs", 3, ".jpg")
+        result = make_thumbnail(source, target, max_edge=100)
+        self.assertEqual(Image.open(target.with_suffix(result.extension)).size, (100, 50))
+        self.assertEqual(result.extension, ".jpg")
+
+    def test_transparent_png_flattened_for_jpeg_output(self) -> None:
+        source = self.root / "alpha.png"
+        Image.new("RGBA", (120, 60), (10, 20, 30, 90)).save(source, format="PNG")
+        target = self.media.allocate("thumbs", 4, ".jpg")
+        result = make_thumbnail(source, target, max_edge=60, force_extension=".jpg")
+        opened = Image.open(target.with_suffix(result.extension))
+        self.assertEqual(opened.mode, "RGB")
+        self.assertEqual(opened.size, (60, 30))
+
+
+class FormatSniffTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.root = self.storage.root
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def _write(self, name: str, payload: bytes) -> Path:
+        path = self.root / name
+        path.write_bytes(payload)
+        return path
+
+    def test_sniff_recognises_containers(self) -> None:
+        cases = {
+            "png.png": png_bytes(),
+            "gif.gif": b"GIF89a" + b"\x00" * 20,
+            "webp.webp": b"RIFF\x00\x00\x00\x00WEBPVP8 ",
+            "avif.avif": b"\x00\x00\x00\x20ftypavif\x00\x00\x00\x00avifmif1",
+            "mp4.mp4": fake_mp4(),
+            "mov.mov": b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  " + b"\x00" * 12,
+            "webm.webm": b"\x1a\x45\xdf\xa3\x01\x00\x00\x00\x00\x00\x00\x1f\x42\x82",
+        }
+        for name, payload in cases.items():
+            with self.subTest(name=name):
+                result = sniff(self._write(name, payload))
+                self.assertIsNotNone(result)
+        self.assertIsNone(sniff(self._write("evil.exe", b"MZ\x90\x00" + b"\x00" * 40)))
+        self.assertIsNone(sniff(self._write("text.png", b"\x89PNG\x0d\x0a\x1a" + b"\x00" * 20)))
+
+    def test_display_name_is_sanitised(self) -> None:
+        self.assertEqual(safe_display_name("../../etc/passwd"), "passwd")
+        self.assertEqual(safe_display_name('C:\\evil\\na me.png'), "na me.png")
+        self.assertEqual(safe_display_name(""), "upload")
+        self.assertEqual(safe_display_name(".." * 200), "upload")
+
+
+class UploadValidationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.media = MediaStorage(self.storage.config)
+        self.uploads = UploadStore(self.storage.config, self.media)
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def _save(self, payload: bytes, name: str, mime: str = "") -> dict:
+        return self.uploads.save_stream(io.BytesIO(payload), original_name=name, claimed_mime=mime, max_bytes=1_000_000)
+
+    def test_valid_upload_is_stored_with_metadata(self) -> None:
+        upload = self._save(png_bytes(size=(240, 120)), "cat.png")
+        self.assertEqual(upload.media_type, "image")
+        self.assertEqual(upload.mime_type, "image/png")
+        self.assertEqual((upload.width, upload.height), (240, 120))
+        self.assertTrue(self.uploads.find(upload.upload_id))
+
+    def test_extension_mismatch_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self._save(b"\xff\xd8\xff\xe0" + b"\x00" * 40, "not-really.png")
+        self.assertEqual(list(self.storage.config.uploads_dir.glob("*")), [])
+
+    def test_unsupported_extension_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self._save(b"MZ\x90\x00" + b"\x00" * 40, "installer.exe")
+
+    def test_declared_mime_must_match(self) -> None:
+        with self.assertRaises(ValidationError):
+            self._save(png_bytes(), "cat.png", mime="image/gif")
+
+    def test_empty_file_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            self._save(b"", "empty.png")
+
+    def test_size_limit_enforced_while_streaming(self) -> None:
+        with self.assertRaises(PayloadTooLarge):
+            self.uploads.save_stream(
+                io.BytesIO(png_bytes(size=(400, 400)) * 30), original_name="big.png", claimed_mime="", max_bytes=2048
+            )
+        self.assertEqual(list(self.storage.config.uploads_dir.glob("*")), [])
+
+    def test_mime_type_is_ignored_when_generic(self) -> None:
+        upload = self._save(png_bytes(), "cat.png", mime="application/octet-stream")
+        self.assertEqual(upload.mime_type, "image/png")
+
+    def test_video_metadata_from_container(self) -> None:
+        upload = self._save(fake_mp4(width=1280, height=720, duration=12.5), "clip.mp4")
+        self.assertEqual(upload.media_type, "video")
+        self.assertEqual((upload.width, upload.height), (1280, 720))
+        self.assertAlmostEqual(upload.duration, 12.5, places=2)
+
+
+class VideoTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.root = self.storage.root
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def test_mp4_container_parser(self) -> None:
+        path = self.root / "clip.mp4"
+        path.write_bytes(fake_mp4(width=640, height=480, duration=3.25))
+        info = videos.probe(self.storage.config, path)
+        self.assertEqual((info.width, info.height), (640, 480))
+        self.assertAlmostEqual(info.duration, 3.25, places=2)
+        self.assertEqual(info.source, "container")
+
+    def test_unparseable_video_yields_empty_info(self) -> None:
+        path = self.root / "mystery.mp4"
+        path.write_bytes(b"\x00\x00\x00\x14ftypisom" + b"\x00" * 32)
+        info = videos.probe(self.storage.config, path)
+        self.assertEqual((info.width, info.height, info.duration), (None, None, None))
+
+    def test_preview_is_skipped_without_ffmpeg(self) -> None:
+        config = self.storage.config
+        target = config.previews_dir / "1.jpg"
+        result = videos.make_preview(config, config.data_dir / "missing.mp4", target)
+        self.assertFalse(result)
+        self.assertFalse(target.exists())
+
+
+class MetadataTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.root = self.storage.root
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def _extract(self, text: dict[str, str]) -> metadata.PromptHints:
+        path = self.root / "meta.png"
+        path.write_bytes(png_bytes(text=text))
+        return metadata.extract(path)
+
+    def test_a1111_parameters_are_parsed(self) -> None:
+        parameters = (
+            "a red fox, ultra detailed\nby an artist\n"
+            "Negative prompt: blurry, watermark\n"
+            "Steps: 32, CFG scale: 6.5, Sampler: DPM++ 2M Karras, Seed: 424242, "
+            "Size: 1024x1024, Model: realisticVisionV5, Clip skip: 2"
+        )
+        hints = self._extract({"parameters": parameters})
+        self.assertEqual(hints.prompt, "a red fox, ultra detailed\nby an artist")
+        self.assertEqual(hints.negative_prompt, "blurry, watermark")
+        self.assertEqual(hints.model_name, "realisticVisionV5")
+        self.assertEqual(hints.seed, "424242")
+        self.assertEqual(hints.sampler, "DPM++ 2M Karras")
+        self.assertEqual(hints.steps, 32)
+        self.assertEqual(hints.cfg_scale, 6.5)
+        self.assertEqual(hints.extra["clip skip"], "2")
+        self.assertIn("parameters", hints.extra)
+
+    def test_comfyui_prompt_is_extracted(self) -> None:
+        workflow = {
+            "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sd_xl_base_1.0.safetensors"}},
+            "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "short"}},
+            "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "a very long robot prompt"}},
+        }
+        hints = self._extract({"prompt": __import__("json").dumps(workflow)})
+        self.assertEqual(hints.prompt, "a very long robot prompt")
+        self.assertEqual(hints.model_name, "sd_xl_base_1.0.safetensors")
+        self.assertTrue(hints.extra["comfyui"])
+
+    def test_plain_image_has_no_hints(self) -> None:
+        hints = self._extract({})
+        self.assertFalse(hints.any_hint())
+
+    def test_compressed_text_chunks_are_read(self) -> None:
+        raw = png_bytes()
+        # append a zTXt chunk by hand and confirm the reader tolerates it
+        keyword = b"parameters"
+        payload = keyword + b"\x00\x00" + zlib.compress(b"zipped prompt\nSteps: 8, Seed: 1")
+        chunk = struct.pack(">I", len(payload)) + b"zTXt" + payload + struct.pack(">I", zlib.crc32(b"zTXt" + payload))
+        path = self.root / "zipped.png"
+        path.write_bytes(raw[: len(raw) - 12] + chunk + raw[-12:])
+        hints = metadata.extract(path)
+        self.assertEqual(hints.prompt, "zipped prompt")
+        self.assertEqual(hints.steps, 8)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    unittest.main()
