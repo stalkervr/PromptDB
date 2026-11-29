@@ -115,6 +115,17 @@ class ModuleContractTests(unittest.TestCase):
         for name in re.findall(r'"(\w+)"', hints):
             self.assertIn(name, declared, f"metadata prefill targets unknown field {name}")
 
+    def test_video_cards_fall_back_to_a_first_frame(self) -> None:
+        # ffmpeg is optional: a video without a preview file must still show a
+        # frame, which the browser paints from a range request on the original.
+        source = self.modules()["feed.js"]
+        self.assertIn('el("video"', source)
+        self.assertIn("#t=", source)
+
+        from app.web.response import DEFAULT_HEADERS
+
+        self.assertIn("media-src 'self'", DEFAULT_HEADERS["Content-Security-Policy"])
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

@@ -12,6 +12,7 @@ const sentinelEl = document.getElementById("feed-sentinel");
 
 const TITLE_HEIGHT = 36;
 const FALLBACK_RATIO = 4 / 3;
+const FRAME_OFFSET = 0.1;
 
 let context = { scope: "all", id: null };
 let entries = new Map();
@@ -31,6 +32,25 @@ const observer = new IntersectionObserver(
   { rootMargin: "900px 0px" }
 );
 observer.observe(sentinelEl);
+
+// Videos without an extracted preview frame still deserve a thumbnail, so the
+// browser paints one itself: a muted <video> pointed at "#t=0.1" asks for the
+// first frame through the range-enabled /media endpoint. Cards outside the
+// viewport never start a request.
+const frameSources = new WeakMap();
+const frameObserver = new IntersectionObserver(
+  (records) => {
+    for (const record of records) {
+      const source = frameSources.get(record.target);
+      if (!source) continue;
+      frameSources.delete(record.target);
+      frameObserver.unobserve(record.target);
+      record.target.src = source;
+      record.target.load();
+    }
+  },
+  { rootMargin: "400px 0px" }
+);
 
 window.addEventListener("resize", debounce(() => layout(), 180));
 
@@ -199,6 +219,22 @@ function layout() {
   for (const entry of detached) placeEntry(entry);
 }
 
+function videoFrame(item) {
+  if (item.media_type !== "video" || !item.file_url) return null;
+  const video = el("video", {
+    muted: true,
+    playsinline: true,
+    preload: "none",
+    tabindex: "-1",
+    "aria-hidden": "true",
+    disablepictureinpicture: true,
+  });
+  video.muted = true;
+  frameSources.set(video, `${item.file_url}#t=${FRAME_OFFSET}`);
+  frameObserver.observe(video);
+  return video;
+}
+
 function replaceCard(entry) {
   const column = entry.column;
   if (!column || !entry.node) return;
@@ -240,6 +276,13 @@ function cardNode(entry) {
     placeholder.style.aspectRatio = String(item.aspect_ratio || FALLBACK_RATIO);
     placeholder.append(icon("video"));
     media.append(placeholder);
+    const frame = videoFrame(item);
+    if (frame) {
+      frame.style.aspectRatio = String(item.aspect_ratio || FALLBACK_RATIO);
+      frame.addEventListener("loadeddata", () => placeholder.classList.add("is-done"));
+      frame.addEventListener("error", () => frame.remove());
+      media.append(frame);
+    }
   }
 
   const open = () => emit(EVENTS.openItem, { id: item.id });
