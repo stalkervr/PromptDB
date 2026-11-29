@@ -11,6 +11,12 @@
   --gap: 14px;
   --radius: 14px;
   --radius-sm: 9px;
+  /* One compact control height and one capsule radius everywhere: the sort chips
+     define the shape, every other control matches it. Multi-line boxes keep the
+     same language with a radius that does not turn a tall box into a lozenge. */
+  --control-height: 38px;
+  --control-radius: 999px;
+  --control-radius-tall: 18px;
   --font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --column-target: 268px;
@@ -191,6 +197,26 @@ a:hover { text-decoration: underline; }
 
 .topbar-menu { display: none; }
 
+/* The sort chips define the shape of a control: one height, one capsule radius,
+   so search, sort, filters and the actions all line up on the same baseline. */
+.topbar-menu.icon-button,
+.topbar-actions .icon-button,
+.filters .button,
+.search,
+.segmented,
+.select select {
+  height: var(--control-height);
+  border-radius: var(--control-radius);
+}
+
+/* The Add control is icon-only, so it reads as a square of the same height. */
+.topbar-actions .button {
+  width: var(--control-height);
+  padding: 0;
+  justify-content: center;
+}
+.search .icon-button { width: 26px; height: 26px; }
+
 .search {
   display: flex;
   align-items: center;
@@ -199,8 +225,8 @@ a:hover { text-decoration: underline; }
   max-width: 520px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 4px 8px 4px 12px;
+  border-radius: var(--control-radius);
+  padding: 0 8px 0 12px;
 }
 .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .search input {
@@ -209,7 +235,7 @@ a:hover { text-decoration: underline; }
   background: transparent;
   color: var(--text);
   font: inherit;
-  padding: 6px 0;
+  padding: 0;
   min-width: 0;
 }
 .search input:focus { outline: none; }
@@ -219,7 +245,7 @@ a:hover { text-decoration: underline; }
 .segmented {
   display: inline-flex;
   background: var(--surface-muted);
-  border-radius: 999px;
+  border-radius: var(--control-radius);
   padding: 3px;
   gap: 2px;
 }
@@ -234,15 +260,21 @@ a:hover { text-decoration: underline; }
   cursor: pointer;
 }
 .chip[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
-.segmented .chip { display: inline-flex; align-items: center; gap: 6px; }
+.segmented .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
+}
 .select select {
   font: inherit;
   font-size: 0.9rem;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 7px 10px;
+  border-radius: var(--control-radius);
+  padding: 0 12px;
 }
 .topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
@@ -256,8 +288,9 @@ a:hover { text-decoration: underline; }
   color: var(--text);
   font: inherit;
   font-weight: 550;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
+  min-height: var(--control-height);
+  padding: 7px 14px;
+  border-radius: var(--control-radius);
   cursor: pointer;
   transition: background 120ms ease, transform 120ms ease, box-shadow 120ms ease;
 }
@@ -268,8 +301,8 @@ a:hover { text-decoration: underline; }
 .button.ghost { background: transparent; }
 .button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
 .button.danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.button.small { padding: 6px 10px; font-size: 0.86rem; }
-.button.link { background: transparent; border-color: transparent; color: var(--accent); padding: 4px 6px; }
+.button.small { min-height: 32px; padding: 5px 10px; font-size: 0.86rem; }
+.button.link { background: transparent; border-color: transparent; color: var(--accent); min-height: 0; padding: 2px 6px; }
 .button:disabled { opacity: 0.55; cursor: progress; }
 
 .icon-button {
@@ -277,7 +310,7 @@ a:hover { text-decoration: underline; }
   place-items: center;
   width: 36px; height: 36px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--control-radius);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -518,8 +551,9 @@ a:hover { text-decoration: underline; }
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 11px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
+  padding: 0 12px;
 }
 .panel-search { width: min(300px, 62vw); }
 .panel-select { cursor: pointer; }
@@ -563,11 +597,18 @@ a:hover { text-decoration: underline; }
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 9px 11px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
+  padding: 8px 12px;
   width: 100%;
 }
-.field textarea { min-height: 92px; resize: vertical; font-family: var(--mono); font-size: 0.86rem; }
+.field textarea {
+  min-height: 92px;
+  border-radius: var(--control-radius-tall);
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+}
 .field input:focus,
 .field textarea:focus,
 .field select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -794,8 +835,9 @@ body.modal-open .main { overflow: hidden; }
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 7px 9px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
+  padding: 0 11px;
   width: 100%;
 }
 .upload-item input[type="text"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -867,8 +909,9 @@ body.modal-open .main { overflow: hidden; }
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 6px 12px;
+  border-radius: var(--control-radius);
+  min-height: var(--control-height);
+  padding: 0 12px;
   min-width: 210px;
 }
 .chip-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -938,7 +981,6 @@ body.modal-open .main { overflow: hidden; }
   .filters { order: 3; width: 100%; }
   .search { flex: 1 1 160px; }
   .card-title { font-size: 0.82rem; padding: 7px 9px 8px; }
-  .topbar-actions .button span { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

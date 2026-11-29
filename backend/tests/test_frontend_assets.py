@@ -212,6 +212,54 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("min-height: 0", body)
         self.assertIn("overflow: auto", body)
 
+    def test_topbar_controls_share_one_height_and_radius(self) -> None:
+        # Search, sort, filters and the action buttons sat on different heights
+        # and radii, which made the panel row look assembled from three toolkits.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--control-height: 38px;", css)
+        self.assertIn("--control-radius: 999px;", css)
+
+        shape = css[css.index("The sort chips define") : css.index("The Add control is icon-only")]
+        for selector in (
+            ".topbar-menu.icon-button",
+            ".topbar-actions .icon-button",
+            ".filters .button",
+            ".search",
+            ".segmented",
+            ".select select",
+        ):
+            self.assertIn(selector, shape, f"{selector} must join the shared shape rule")
+        self.assertIn("height: var(--control-height);", shape)
+        self.assertIn("border-radius: var(--control-radius);", shape)
+
+        # The Add control is icon-only: a square of the same height, no label.
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        add = html[html.index('<button class="button primary" id="add-button"') : html.index("</button>", html.index('id="add-button"'))]
+        self.assertIn('aria-label="Add material"', add)
+        self.assertNotIn("<span>", add)
+        self.assertIn("width: var(--control-height);", css)
+
+    def test_form_controls_echo_the_topbar_shape(self) -> None:
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        selectors = [
+            '.field input[type="text"],',
+            ".chip-input {",
+            ".panel-search,\n.panel-select {",
+            '.upload-item input[type="text"] {',
+            "\n.button {",
+            "\n.icon-button {",
+        ]
+        for block in selectors:
+            body = css[css.index(block) : css.index("}", css.index(block))]
+            self.assertIn("border-radius: var(--control-radius);", body, f"{block} keeps its own radius")
+
+        textarea = css[css.index(".field textarea {") : css.index(".field input:focus")]
+        self.assertIn("border-radius: var(--control-radius-tall);", textarea)
+        self.assertIn("min-height: 92px", textarea)
+
+        field = css[css.index('.field input[type="text"],') : css.index(".field textarea {")]
+        self.assertIn("min-height: var(--control-height);", field)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
