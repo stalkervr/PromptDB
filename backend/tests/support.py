@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import unittest
 import tempfile
 from pathlib import Path
 from typing import Any
@@ -200,6 +201,43 @@ class TempStorage:
 
     def cleanup(self) -> None:
         self._tmp.cleanup()
+
+
+class LibraryTestCase(unittest.TestCase):
+    """Shared fixtures: temp data dir, running app, authenticated client, item helpers."""
+
+    config_overrides: dict[str, Any] = {}
+
+    def setUp(self) -> None:
+        self.storage = TempStorage(**self.config_overrides)
+        self.app = self.storage.app()
+        self.client = Client(self.app)
+
+    def tearDown(self) -> None:
+        self.app.db.close()
+        self.storage.cleanup()
+
+    def upload(self, payload: bytes, name: str | None = None, mime: str | None = None) -> dict:
+        name = name or guess_name(payload)
+        mime = mime or ("image/jpeg" if name.endswith((".jpg", ".jpeg")) else "image/png")
+        response = self.client.request(
+            "POST",
+            "/api/uploads",
+            headers={"Content-Type": "multipart/form-data; boundary=TestBoundary42"},
+            body=multipart_body({}, [("file", name, mime, payload)]),
+        )
+        assert response.status == 201, response.text
+        return response.json()
+
+    def create_item(self, payload: bytes, **fields) -> dict:
+        body = {"upload_id": self.upload(payload)["upload_id"], **fields}
+        response = self.client.post("/api/items", body)
+        assert response.status == 201, response.text
+        return response.json()
+
+
+def guess_name(payload: bytes) -> str:
+    return "photo.jpg" if payload[:3] == b"\xff\xd8\xff" else "photo.png"
 
 
 def multipart_body(fields: dict[str, str], files: list[tuple[str, str, str, bytes]], boundary: str = "TestBoundary42") -> bytes:

@@ -56,6 +56,12 @@ def stats(app, request, params) -> Response:
         "groups": _scalar(db, "SELECT COUNT(*) FROM groups"),
         "tags": _scalar(db, "SELECT COUNT(*) FROM tags"),
     }
+    usage = app.storage.usage()
+    counts["storage"] = {
+        "total_bytes": sum(entry["bytes"] for entry in usage.values()),
+        "kinds": usage,
+        "database_bytes": _file_size(app.db.path),
+    }
     return json_response(counts)
 
 
@@ -96,3 +102,10 @@ def settings_payload(app) -> dict:
 def _scalar(db, sql: str) -> int:
     row = db.query_one(sql)
     return int(row[0]) if row else 0
+
+
+def _file_size(path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:  # pragma: no cover - defensive
+        return 0

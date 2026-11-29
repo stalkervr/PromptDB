@@ -220,40 +220,107 @@ def item_relations(db, media_id: int) -> tuple[list[dict], list[dict]]:
     return groups, tags
 
 
-def popular_tags(db, limit: int = 40) -> list[dict]:
-    return [
-        {"id": row["id"], "name": row["name"], "count": row["count"], "created_at": row["created_at"]}
-        for row in db.query(
-            """
+GROUP_SORTS = {
+    "name": "g.name COLLATE NOCASE ASC",
+    "created_desc": "g.created_at DESC, g.id DESC",
+    "created_asc": "g.created_at ASC, g.id ASC",
+    "items_desc": "item_count DESC, g.name COLLATE NOCASE ASC",
+}
+
+TAG_SORTS = {
+    "name": "t.name COLLATE NOCASE ASC",
+    "popular": "count DESC, t.name COLLATE NOCASE ASC",
+    "created_desc": "t.created_at DESC, t.id DESC",
+}
+
+_GROUP_SELECT = """
+    SELECT g.id, g.name, g.description, g.created_at, g.updated_at,
+           COALESCE(g.cover_media_id, (
+               SELECT mg.media_id FROM media_groups mg JOIN media_items mi ON mi.id = mg.media_id
+               WHERE mg.group_id = g.id ORDER BY mi.created_at DESC, mi.id DESC LIMIT 1
+           )) AS cover_media_id,
+           (SELECT COUNT(*) FROM media_groups mg WHERE mg.group_id = g.id) AS item_count
+    FROM groups g
+"""
+
+
+def group_list(db, limit: int = 200, offset: int = 0, *, search: str = "", sort: str = "name") -> tuple[list[dict], int]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if search.strip():
+        clauses.append("(g.name LIKE @like ESCAPE '\\' OR g.description LIKE @like ESCAPE '\\')")
+        params["like"] = f"%{_escape_like(search.strip())}%"
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    total_row = db.query_one(f"SELECT COUNT(*) FROM groups g{where}", params)
+    order = GROUP_SORTS.get(sort, GROUP_SORTS["name"])
+    rows = db.query(f"{_GROUP_SELECT}{where} ORDER BY {order} LIMIT @limit OFFSET @offset", {**params, "limit": limit, "offset": offset})
+    groups = [dict(row) for row in rows]
+    _attach_covers(db, groups)
+    return groups, int(total_row[0]) if total_row else 0
+
+
+def group_row(db, group_id: int) -> dict | None:
+    row = db.query_one(f"{_GROUP_SELECT} WHERE g.id = ?", (group_id,))
+    if row is None:
+        return None
+    group = dict(row)
+    _attach_covers(db, [group])
+    return group
+
+
+def _attach_covers(db, groups: list[dict]) -> None:
+    """Resolve cover thumbnails in one query instead of one per group."""
+    ids = sorted({group["cover_media_id"] for group in groups if group["cover_media_id"]})
+    thumbs: dict[int, str] = {}
+    if ids:
+        placeholders = ",".join("?" * len(ids))
+        for row in db.query(f"SELECT id, thumb_path, updated_at FROM media_items WHERE id IN ({placeholders})", tuple(ids)):
+            if row["thumb_path"]:
+                thumbs[row["id"]] = f"/api/items/{row['id']}/thumb?v={row['updated_at']}"
+    for group in groups:
+        group["cover_thumb_url"] = thumbs.get(group["cover_media_id"])
+
+
+def tag_list(
+    db,
+    limit: int = 200,
+    offset: int = 0,
+    *,
+    search: str = "",
+    sort: str = "popular",
+    with_counts: bool = True,
+) -> tuple[list[dict], int]:
+    clauses: list[str] = []
+    params: dict[str, object] = {}
+    if search.strip():
+        clauses.append("t.name LIKE @like ESCAPE '\\'")
+        params["like"] = f"%{_escape_like(search.strip())}%"
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    total_row = db.query_one(f"SELECT COUNT(*) FROM tags t{where}", params)
+    if with_counts:
+        sql = f"""
             SELECT t.id, t.name, t.created_at, COUNT(mt.media_id) AS count
             FROM tags t LEFT JOIN media_tags mt ON mt.tag_id = t.id
-            GROUP BY t.id ORDER BY count DESC, t.name COLLATE NOCASE LIMIT ?
-            """,
-            (limit,),
-        )
+            {where} GROUP BY t.id ORDER BY {TAG_SORTS.get(sort, TAG_SORTS['popular'])} LIMIT @limit OFFSET @offset
+        """
+    else:
+        sql = f"""
+            SELECT t.id, t.name, t.created_at, 0 AS count FROM tags t
+            {where} ORDER BY {TAG_SORTS.get(sort, TAG_SORTS['name'])} LIMIT @limit OFFSET @offset
+        """
+    rows = db.query(sql, {**params, "limit": limit, "offset": offset})
+    tags = [
+        {"id": row["id"], "name": row["name"], "created_at": row["created_at"], "count": row["count"]} for row in rows
     ]
+    return tags, int(total_row[0]) if total_row else 0
 
 
-def group_list(db, limit: int = 200, offset: int = 0) -> list[dict]:
-    return [
-        {
-            "id": row["id"],
-            "name": row["name"],
-            "description": row["description"],
-            "cover_media_id": row["cover_media_id"],
-            "item_count": row["item_count"],
-            "created_at": row["created_at"],
-            "updated_at": row["updated_at"],
-        }
-        for row in db.query(
-            """
-            SELECT g.id, g.name, g.description, g.cover_media_id, g.created_at, g.updated_at,
-                   (SELECT COUNT(*) FROM media_groups mg WHERE mg.group_id = g.id) AS item_count
-            FROM groups g ORDER BY g.name COLLATE NOCASE LIMIT ? OFFSET ?
-            """,
-            (limit, offset),
-        )
-    ]
+def tag_row(db, tag_id: int) -> dict | None:
+    return db.query_one(
+        "SELECT t.id, t.name, t.created_at, (SELECT COUNT(*) FROM media_tags mt WHERE mt.tag_id = t.id) AS count "
+        "FROM tags t WHERE t.id = ?",
+        (tag_id,),
+    )
 
 
 def model_names(db) -> list[dict]:

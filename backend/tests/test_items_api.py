@@ -2,41 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import unittest
 
-from .support import Client, TempStorage, multipart_body, sample_jpeg, sample_png
+from .support import Client, LibraryTestCase, multipart_body, sample_jpeg, sample_png
 
 
-class ItemsApiTest(unittest.TestCase):
-    def setUp(self) -> None:
-        self.storage = TempStorage(items_per_page=5, thumbnail_max_edge=64)
-        self.app = self.storage.app()
-        self.client = Client(self.app)
-
-    def tearDown(self) -> None:
-        self.app.db.close()
-        self.storage.cleanup()
-
-    # ------------------------------------------------------------- fixtures
-    def upload(self, payload: bytes, name: str | None = None, mime: str | None = None) -> dict:
-        name = name or _guess_name(payload)
-        mime = mime or _guess_mime(payload, name)
-        response = self.client.request(
-            "POST",
-            "/api/uploads",
-            headers={"Content-Type": "multipart/form-data; boundary=TestBoundary42"},
-            body=multipart_body({}, [("file", name, mime, payload)]),
-        )
-        assert response.status == 201, response.text
-        return response.json()
-
-    def create_item(self, payload: bytes, **fields) -> dict:
-        upload = self.upload(payload)
-        body = {"upload_id": upload["upload_id"], **fields}
-        response = self.client.post("/api/items", body)
-        assert response.status == 201, response.text
-        return response.json()
+class ItemsApiTest(LibraryTestCase):
+    config_overrides = {"items_per_page": 5, "thumbnail_max_edge": 64}
 
     # -------------------------------------------------------------- uploads
     def test_multipart_upload_reports_metadata(self) -> None:
@@ -314,13 +286,3 @@ class ItemsApiTest(unittest.TestCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
-
-
-def _guess_name(payload: bytes) -> str:
-    if payload[:3] == b"\xff\xd8\xff":
-        return "photo.jpg"
-    return "photo.png"
-
-
-def _guess_mime(payload: bytes, name: str) -> str:
-    return "image/jpeg" if name.endswith((".jpg", ".jpeg")) else "image/png"

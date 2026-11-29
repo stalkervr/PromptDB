@@ -8,6 +8,7 @@ from .db import now_iso
 from .errors import NotFound, ValidationError
 
 _MAX_NAME = 120
+UNSET = object()
 
 
 def clean_name(value: object) -> str:
@@ -104,3 +105,62 @@ def add_group_to_item(db, media_id: int, group_id: int) -> None:
 
 def remove_group_from_item(db, media_id: int, group_id: int) -> None:
     db.execute("DELETE FROM media_groups WHERE media_id = ? AND group_id = ?", (media_id, group_id))
+
+
+# --------------------------------------------------------------- management
+def find_group(db, name: str) -> sqlite3.Row | None:
+    return db.query_one("SELECT * FROM groups WHERE name = ? COLLATE NOCASE", (clean_name(name),))
+
+
+def find_tag(db, name: str) -> sqlite3.Row | None:
+    return db.query_one("SELECT * FROM tags WHERE name = ? COLLATE NOCASE", (clean_name(name),))
+
+
+def update_group(db, group_id: int, *, name: str | None = None, description: str | None = None, cover: object = UNSET) -> None:
+    updates: dict[str, object] = {"updated_at": now_iso()}
+    if name is not None:
+        updates["name"] = clean_name(name)
+    if description is not None:
+        updates["description"] = description
+    if cover is not UNSET:
+        updates["cover_media_id"] = cover
+    assignments = ", ".join(f"{key} = ?" for key in updates)
+    db.execute(f"UPDATE groups SET {assignments} WHERE id = ?", (*updates.values(), group_id))
+
+
+def delete_group(db, group_id: int) -> None:
+    """Links disappear (ON DELETE CASCADE), media never does (spec §6.2)."""
+    db.execute("DELETE FROM groups WHERE id = ?", (group_id,))
+
+
+def rename_tag(db, tag_id: int, name: str) -> int:
+    """Rename a tag, merging into an existing tag of that name instead of failing."""
+    target = clean_name(name)
+    existing = db.query_one("SELECT id FROM tags WHERE name = ? COLLATE NOCASE", (target,))
+    if existing and int(existing["id"]) != int(tag_id):
+        merge_tags(db, int(tag_id), int(existing["id"]))
+        return int(existing["id"])
+    db.execute("UPDATE tags SET name = ? WHERE id = ?", (target, tag_id))
+    return int(tag_id)
+
+
+def merge_tags(db, source_id: int, target_id: int) -> None:
+    db.execute(
+        "INSERT OR IGNORE INTO media_tags (media_id, tag_id, created_at) "
+        "SELECT media_id, ?, ? FROM media_tags WHERE tag_id = ?",
+        (target_id, now_iso(), source_id),
+    )
+    db.execute("DELETE FROM media_tags WHERE tag_id = ?", (source_id,))
+    db.execute("DELETE FROM tags WHERE id = ?", (source_id,))
+
+
+def delete_tag(db, tag_id: int) -> None:
+    db.execute("DELETE FROM tags WHERE id = ?", (tag_id,))
+
+
+def add_tag_to_item(db, media_id: int, tag_id: int) -> None:
+    db.execute("INSERT OR IGNORE INTO media_tags (media_id, tag_id, created_at) VALUES (?, ?, ?)", (media_id, tag_id, now_iso()))
+
+
+def remove_tag_from_item(db, media_id: int, tag_id: int) -> None:
+    db.execute("DELETE FROM media_tags WHERE media_id = ? AND tag_id = ?", (media_id, tag_id))

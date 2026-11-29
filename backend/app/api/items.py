@@ -24,12 +24,18 @@ def register(app) -> None:
     app.router.add("POST", "/api/items/{id}/favorite", favorite)
     app.router.add("POST", "/api/items/{id}/groups", add_group)
     app.router.add("DELETE", "/api/items/{id}/groups/{group_id}", remove_group)
+    app.router.add("POST", "/api/items/{id}/tags", add_tag)
+    app.router.add("DELETE", "/api/items/{id}/tags/{tag_id}", remove_tag)
     media_files.register(app)
 
 
 # ----------------------------------------------------------------------- list
 def list_items(app, request, params) -> Response:
-    filters = filters_from_request(app, request)
+    return feed_response(app, request, filters_from_request(app, request))
+
+
+def feed_response(app, request, filters: Filters) -> Response:
+    """Shared by the feed and by group/tag item listings (same filters and paging)."""
     limit = request.int_query("limit", app.setting_int("items_per_page", app.config.items_per_page), minimum=1, maximum=500)
     offset = request.int_query("offset", 0, minimum=0, maximum=1_000_000_000)
     page = FeedQuery(app.db, filters, fts_available=app.db.fts_enabled()).fetch(limit, offset)
@@ -54,7 +60,7 @@ def list_items(app, request, params) -> Response:
     )
 
 
-def filters_from_request(app, request) -> Filters:
+def filters_from_request(app, request, *, force_group: int | None = None, force_tag: int | None = None) -> Filters:
     media_type = request.query("type")
     if media_type in ("", "all"):
         media_type = None
@@ -69,22 +75,23 @@ def filters_from_request(app, request) -> Filters:
         search=request.query("q", "") or "",
         media_type=media_type,
         favorite_only=request.query("favorite") in ("1", "true", "yes"),
-        group_ids=_filter_ids(app, request, "group"),
-        tag_ids=_filter_ids(app, request, "tag"),
+        group_ids=[force_group] if force_group is not None else _filter_ids(app, request, "group"),
+        tag_ids=[force_tag] if force_tag is not None else _filter_ids(app, request, "tag"),
         group_match=_match_mode(request, "group"),
         tag_match=_match_mode(request, "tag"),
         model_name=(request.query("model") or None),
         with_prompt_only=request.query("has_prompt") in ("1", "true", "yes"),
         sort=sort,
-        match_nothing=_requested_but_unresolved(app, request),
+        match_nothing=_requested_but_unresolved(app, request, skip_group=force_group, skip_tag=force_tag),
     )
 
 
-def _requested_but_unresolved(app, request) -> bool:
+def _requested_but_unresolved(app, request, *, skip_group: int | None = None, skip_tag: int | None = None) -> bool:
     """``?tag=unknown`` must return nothing instead of silently ignoring the filter."""
-    for kind, ids in (("group", _filter_ids(app, request, "group")), ("tag", _filter_ids(app, request, "tag"))):
-        if request.query_list(kind) and not ids:
-            return True
+    if skip_group is None and request.query_list("group") and not _filter_ids(app, request, "group"):
+        return True
+    if skip_tag is None and request.query_list("tag") and not _filter_ids(app, request, "tag"):
+        return True
     return False
 
 
@@ -294,6 +301,30 @@ def remove_group(app, request, params) -> Response:
 
 def get_item(app, request, params) -> Response:
     row = _row_or_404(app, params["id"])
+    return json_response(fetch_detail(app, int(row["id"])))
+
+
+def add_tag(app, request, params) -> Response:
+    row = _row_or_404(app, params["id"])
+    payload = request.json()
+    values = payload.get("tag_ids")
+    if not values and payload.get("tag_id") is not None:
+        values = [payload["tag_id"]]
+    tag_ids = relations.resolve_tag_ids(app.db, values if isinstance(values, list) else values or [])
+    if not tag_ids:
+        raise BadRequest("tag_id or tag_ids is required")
+    for tag_id in tag_ids:
+        relations.add_tag_to_item(app.db, int(row["id"]), tag_id)
+    return json_response(fetch_detail(app, int(row["id"])))
+
+
+def remove_tag(app, request, params) -> Response:
+    row = _row_or_404(app, params["id"])
+    try:
+        tag_id = int(params["tag_id"])
+    except ValueError:
+        raise NotFound("tag not found") from None
+    relations.remove_tag_from_item(app.db, int(row["id"]), tag_id)
     return json_response(fetch_detail(app, int(row["id"])))
 
 

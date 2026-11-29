@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 from .api import items as items_api
+from .api import groups as groups_api
+from .api import tags as tags_api
 from .api import system as system_api
 from .api import uploads as uploads_api
 from .auth import Authenticator
@@ -40,6 +42,8 @@ class Application:
         system_api.register(self)
         uploads_api.register(self)
         items_api.register(self)
+        groups_api.register(self)
+        tags_api.register(self)
 
     def setting_int(self, key: str, fallback: int) -> int:
         raw = self.db.get_setting(key)
