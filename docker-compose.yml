@@ -1,0 +1,45 @@
+name: promptdb
+
+services:
+  promptdb:
+    build:
+      context: .
+    image: promptdb:1.0.0
+    container_name: promptdb
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # Loopback by default: put a reverse proxy (Caddy/nginx/Traefik) in front
+      # for HTTPS. Set PROMPTDB_BIND=0.0.0.0 to expose the port directly.
+      - "${PROMPTDB_BIND:-127.0.0.1}:${PROMPTDB_PORT:-8765}:${PROMPTDB_PORT:-8765}"
+    environment:
+      PROMPTDB_DATA_DIR: /data
+      PROMPTDB_HOST: 0.0.0.0
+      PROMPTDB_PORT: ${PROMPTDB_PORT:-8765}
+      PROMPTDB_MAX_UPLOAD_MB: ${PROMPTDB_MAX_UPLOAD_MB:-100}
+      PROMPTDB_ITEMS_PER_PAGE: ${PROMPTDB_ITEMS_PER_PAGE:-60}
+      PROMPTDB_THUMBNAIL_MAX_EDGE: ${PROMPTDB_THUMBNAIL_MAX_EDGE:-480}
+      PROMPTDB_BASE_URL: ${PROMPTDB_BASE_URL:-}
+      PROMPTDB_COOKIE_SECURE: ${PROMPTDB_COOKIE_SECURE:-false}
+      PROMPTDB_AUTH_REALM: ${PROMPTDB_AUTH_REALM:-PromptDB}
+      PROMPTDB_USERNAME: ${PROMPTDB_USERNAME:-admin}
+      PROMPTDB_PASSWORD_HASH: ${PROMPTDB_PASSWORD_HASH:-}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      PROMPTDB_LOG_LEVEL: ${PROMPTDB_LOG_LEVEL:-info}
+      TZ: ${TZ:-UTC}
+    volumes:
+      # One directory holds everything: library.db, originals, thumbs, previews.
+      # Swap in a named volume (promptdb-data:/data) if you prefer Docker to own it.
+      - ${PROMPTDB_DATA_HOST:-./data}:/data
+      # To keep the library on a different disk, mount it over the defaults:
+      # - /mnt/media/promptdb/originals:/data/originals
+    user: "${PROMPTDB_UID:-10001}:${PROMPTDB_GID:-10001}"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PROMPTDB_PORT','8765')+'/api/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+

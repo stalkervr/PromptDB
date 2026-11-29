@@ -108,7 +108,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 7 | Frontend: просмотр/добавление | просмотр: редактирование, удаление с подтверждением, зум, группы/теги прямо в модалке; полная форма загрузки §5.1–§5.3 (очередь файлов, dropzone, предзаполнение из метаданных файла) | `feat(web): viewer modal, prompt copy and upload form` | ✅ |
 | 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ✅ |
 | 9 | Тесты | 149 тестов: unit + end-to-end через реальный обработчик | `test: unit and end-to-end coverage of core flows` | ✅ |
-| 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` | ⬜ |
+| 10 | Деплой | multi-stage Dockerfile, compose с healthcheck и non-root, `.env.example`, `Makefile`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/seed_demo.py` | `build: docker compose deployment and backup scripts` | ✅ |
 | 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` | ⬜ |
 
 Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
@@ -141,6 +141,18 @@ FTS5, экранирование `%`/`_`, не-латиница, некорре�
 и каждая иконка спрайта объявлены в `index.html`, ни один модуль не печатает
 `style=""`, каждый вызов `api.…` существует, а `accept` выбора файла совпадает со
 списком форматов сервера. Именно эта проверка нашла потерянный `api.tag()`.
+
+`backend/tests/test_deployment.py` (9 тестов) выполняет сами скрипты против реальной
+библиотеки: `backup.sh` делает снимок работающей БД (online backup API) и проверяет
+`integrity_check`, архив содержит `library.db`, `manifest.json`, оригиналы и миниатюры;
+после стирания каталога `restore.sh` восстанавливает материалы, и открытое заново
+приложение видит 2 элемента, их промт, теги, группы, миниатюру и исходный файл.
+Отдельно проверяется, что restore без `--force` не трогает живую библиотеку, что
+старые архивы обрезаются до `--keep`, и что демо-файлы `seed_demo.py` несут
+`parameters`, которые приложение действительно извлекает. Тесты нашли три реальных
+дефекта: `$work/db` не создавался перед снимком, `grep -q` в пайплайне обрывал `tar`
+по SIGPIPE (ошибочный вердикт «это не бэкап»), а метка архива с точностью до секунды
+склейла несколько бэкапов в один файл.
 
 Docker-сборка проверяется пользователем
 в среде с сетью: `docker compose up -d` (в песочнице разработки демон Docker недоступен).

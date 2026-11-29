@@ -1,0 +1,3 @@
+# The only third-party runtime dependency (spec §11.1: minimal surface).
+# Everything else — HTTP server, SQLite, auth, multipart — is stdlib.
+Pillow>=10.0

@@ -1,0 +1,194 @@
+"""Deployment artifacts: backup/restore scripts, demo seeding, compose contract.
+
+The scripts are shell/python, not application code, but they are part of what
+the specification promises (self-hosted + backups), so they are executed here
+against a real library instead of being reviewed by eye.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import tarfile
+import unittest
+from pathlib import Path
+
+from app.media import metadata
+from app.media.formats import sniff
+from tests.support import Client, LibraryTestCase, sample_jpeg, sample_png
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "scripts"
+
+#: variables compose/.env.example set for the host, not for the application
+HOST_ONLY_VARS = {
+    "PROMPTDB_BIND",
+    "PROMPTDB_DATA_HOST",
+    "PROMPTDB_UID",
+    "PROMPTDB_GID",
+    "PROMPTDB_BACKUP_DIR",
+    "PROMPTDB_BACKUP_KEEP",
+    "PROMPTDB_PASSWORD",
+}
+
+
+def run(*argv: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable if argv[0].endswith(".py") else "bash", *argv], capture_output=True, text=True)
+
+
+class BackupRestoreTests(LibraryTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.first = self.create_item(sample_png(size=(300, 200)), title="arch", prompt="mountain lake", tags=["nature"], groups=["Trip"])
+        self.second = self.create_item(sample_jpeg(size=(200, 300)), title="badge", prompt="circle logo", tags=["logo"])
+        self.backup_dir = self.storage.root / "backups"
+
+    def test_backup_then_restore_recovers_the_whole_library(self) -> None:
+        self.app.db.close()
+
+        result = run(str(SCRIPTS / "backup.sh"), "--data", str(self.app.config.data_dir), "--out", str(self.backup_dir))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        archives = sorted(self.backup_dir.glob("promptdb-*.tar.gz"))
+        self.assertEqual(len(archives), 1, result.stdout)
+        self.assertTrue((self.backup_dir / "latest.tar.gz").is_symlink() or (self.backup_dir / "latest.tar.gz").exists())
+
+        with tarfile.open(archives[0]) as bundle:
+            members = set(bundle.getnames())
+            self.assertIn("./library.db", members)
+            self.assertIn("./manifest.json", members)
+            self.assertTrue(any(name.startswith("./thumbs/") for name in members), "thumbnails must be part of the backup")
+            self.assertTrue(any(name.startswith("./originals/") for name in members), "originals must be part of the backup")
+            manifest = json.loads(bundle.extractfile("./manifest.json").read().decode("utf-8"))
+        self.assertEqual(manifest["tables"]["media_items"], 2)
+        self.assertEqual(manifest["tables"]["tags"], 2)
+
+        # wipe the library, then restore it
+        for path in sorted(self.app.config.data_dir.rglob("*"), reverse=True):
+            if path.is_file():
+                path.unlink()
+        self.assertFalse(any(self.app.config.originals_dir.rglob("*.jpg")))
+
+        restored = run(
+            str(SCRIPTS / "restore.sh"),
+            "--from",
+            str(archives[0]),
+            "--data",
+            str(self.app.config.data_dir),
+            "--force",
+        )
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+
+        reopened_app = self.storage.app()
+        reopened = Client(reopened_app)
+        try:
+            stats = reopened.json("GET", "/api/stats")
+            self.assertEqual(stats["items"], 2)
+            self.assertEqual(stats["tags"], 2)
+            self.assertEqual(stats["groups"], 1)
+            detail = reopened.get(f"/api/items/{self.first['id']}").json()
+            self.assertEqual(detail["prompt"], "mountain lake")
+            self.assertEqual([tag["name"] for tag in detail["tags"]], ["nature"])
+            self.assertEqual([group["name"] for group in detail["groups"]], ["Trip"])
+            self.assertEqual(reopened.get(detail["thumb_url"]).status, 200)
+            self.assertEqual(reopened.get(detail["file_url"]).status, 200)
+        finally:
+            reopened_app.db.close()
+
+    def test_restore_refuses_to_clobber_a_library_without_force(self) -> None:
+        self.app.db.close()
+        self.assertEqual(run(str(SCRIPTS / "backup.sh"), "--data", str(self.app.config.data_dir), "--out", str(self.backup_dir)).returncode, 0)
+        archive = next(iter(sorted(self.backup_dir.glob("promptdb-*.tar.gz"))))
+        refused = run(str(SCRIPTS / "restore.sh"), "--from", str(archive), "--data", str(self.app.config.data_dir))
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("not empty", refused.stderr)
+        originals = [path for path in self.app.config.originals_dir.rglob("*") if path.is_file()]
+        self.assertEqual(len(originals), 2, "the live library must stay untouched")
+
+    def test_old_backups_are_pruned(self) -> None:
+        self.app.db.close()
+        for _ in range(3):
+            self.assertEqual(
+                run(str(SCRIPTS / "backup.sh"), "--data", str(self.app.config.data_dir), "--out", str(self.backup_dir), "--keep", "2").returncode,
+                0,
+            )
+        self.assertEqual(len(list(self.backup_dir.glob("promptdb-*.tar.gz"))), 2)
+
+    def test_backup_without_a_database_reports_clearly(self) -> None:
+        result = run(str(SCRIPTS / "backup.sh"), "--data", str(self.storage.root / "nowhere"), "--out", str(self.backup_dir))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no data directory", result.stderr)
+
+
+class DemoSeedTests(unittest.TestCase):
+    def setUp(self) -> None:
+        import tempfile
+
+        self._tmp = tempfile.TemporaryDirectory(prefix="promptdb-seed-")
+        self.addCleanup(self._tmp.cleanup)
+        self.out = Path(self._tmp.name) / "demo"
+
+        spec = importlib.util.spec_from_file_location("seed_demo", SCRIPTS / "seed_demo.py")
+        self.assertTrue(spec and spec.loader)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+
+    def test_generated_files_carry_parameters_the_app_can_read(self) -> None:
+        self.assertEqual(self.module.main(["--count", "6", "--seed", "3", "--write-only", str(self.out)]), 0)
+        manifest = json.loads((self.out / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(manifest), 6)
+
+        hinted = 0
+        for record in manifest:
+            path = self.out / record["file_name"]
+            self.assertTrue(path.is_file(), f"{record['file_name']} was not written")
+            sniffed = sniff(path)
+            self.assertIsNotNone(sniffed, record["file_name"])
+            self.assertEqual(sniffed.extension, path.suffix.lower(), record["file_name"])
+            self.assertEqual(sniffed.mime_type, record["mime_type"], record["file_name"])
+            if not record["use_metadata_hints"]:
+                continue
+            hinted += 1
+            hints = metadata.extract(path)
+            self.assertTrue(hints.prompt, record["file_name"])
+            self.assertIsInstance(hints.steps, int)
+            self.assertTrue(hints.seed)
+            self.assertTrue(hints.model_name)
+        self.assertGreaterEqual(hinted, 1, "at least one demo file must exercise metadata extraction")
+
+    def test_count_is_validated(self) -> None:
+        with self.assertRaises(SystemExit):
+            self.module.main(["--count", "0", "--write-only", str(self.out)])
+
+
+class ComposeContractTests(unittest.TestCase):
+    def test_compose_only_sets_settings_the_app_understands(self) -> None:
+        supported = set(re.findall(r'_env(?:_int|_bool|_path)?\("([A-Z_]+)"', (ROOT / "backend/app/config.py").read_text(encoding="utf-8")))
+        self.assertIn("PROMPTDB_PORT", supported)
+        for name in ("docker-compose.yml", ".env.example"):
+            used = set(re.findall(r"\b(PROMPTDB_[A-Z_]+|AUTH_ENABLED)\b", (ROOT / name).read_text(encoding="utf-8")))
+            unknown = used - supported - HOST_ONLY_VARS
+            self.assertEqual(unknown, set(), f"{name} mentions settings the app never reads: {sorted(unknown)}")
+
+    def test_dockerfile_starts_the_server_and_health_checks_a_public_route(self) -> None:
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn('CMD ["serve"]', dockerfile)
+        self.assertIn("ENTRYPOINT [\"python3\", \"-m\", \"app\"]", dockerfile)
+        self.assertIn("/api/health", dockerfile)
+        self.assertIn("USER promptdb", dockerfile)
+        self.assertIn("VOLUME", dockerfile)
+        self.assertIn("ffmpeg", dockerfile)
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("/data", compose)
+        self.assertIn("PROMPTDB_DATA_DIR: /data", compose)
+
+    def test_requirements_match_the_only_runtime_dependency(self) -> None:
+        text = (ROOT / "backend/requirements.txt").read_text(encoding="utf-8")
+        packages = [line.split("#")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+        self.assertEqual([package.split(">")[0].split("=")[0] for package in packages], ["Pillow"])
+
+
+if __name__ == "__main__":  # pragma: no cover
+    unittest.main()
