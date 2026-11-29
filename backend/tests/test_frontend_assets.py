@@ -126,6 +126,21 @@ class ModuleContractTests(unittest.TestCase):
 
         self.assertIn("media-src 'self'", DEFAULT_HEADERS["Content-Security-Policy"])
 
+    def test_only_the_content_column_scrolls(self) -> None:
+        # The shell is a fixed frame: a document-level scrollbar drags the
+        # sidebar along with the feed, which is what sticky could not prevent.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        shell = css[css.index("body {\n") : css.index(".sprite {")]
+        self.assertIn("overflow: hidden", shell)
+
+        sidebar = css[css.index(".sidebar {") : css.index(".brand {")]
+        self.assertNotIn("position: sticky", sidebar)
+        self.assertIn("overflow-y: auto", sidebar)
+
+        main = css[css.index(".main {") : css.index(".active-filter {")]
+        self.assertIn("min-height: 0", main)
+        self.assertIn("overflow-y: auto", main)
+
     def test_collapsed_upload_fields_stay_reachable(self) -> None:
         # The upload form is taller than the viewport, so a block that opens at
         # its bottom is invisible unless the dialog fits the screen and the new

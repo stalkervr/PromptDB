@@ -60,6 +60,10 @@
 
 html, body { height: 100%; }
 
+/* The app is a fixed frame: the sidebar and the topbar stay put and only the
+   content column below the topbar scrolls. Scrolling the document instead makes
+   the sidebar slide out of view once the feed grows past one screen. */
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -71,6 +75,9 @@ body {
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "sidebar topbar" "sidebar main";
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -120,9 +127,9 @@ a:hover { text-decoration: underline; }
   padding: 18px 14px;
   background: var(--bg-elevated);
   border-right: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  height: 100vh;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 40;
 }
 
@@ -288,6 +295,9 @@ a:hover { text-decoration: underline; }
   grid-area: main;
   padding: 18px 18px 64px;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .active-filter {
@@ -588,6 +598,7 @@ a:hover { text-decoration: underline; }
 .modal-root.is-open { animation: fade 140ms ease both; }
 .modal-root.is-nested { z-index: 80; }
 body.modal-open { overflow: hidden; }
+body.modal-open .main { overflow: hidden; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 .modal {
