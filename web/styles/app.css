@@ -673,12 +673,17 @@ body.modal-open { overflow: hidden; }
 .login p { color: var(--text-muted); }
 .login form { display: grid; gap: 12px; }
 
-/* --------------------------------------------------------------- upload list */
+/* --------------------------------------------------------------- upload form */
+.upload-modal { width: min(100%, 760px); }
+.upload-body { display: grid; gap: 14px; }
+.upload-status-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.upload-status { font-size: 0.84rem; color: var(--text-muted); }
+.hint { font-size: 0.78rem; color: var(--text-muted); }
 .upload-queue { display: grid; gap: 8px; }
 .upload-item {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -686,9 +691,23 @@ body.modal-open { overflow: hidden; }
 }
 .upload-item img,
 .upload-item video { width: 54px; height: 54px; object-fit: cover; border-radius: 8px; background: var(--surface-muted); }
-.upload-item .name { flex: 1; min-width: 0; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-item .upload-meta { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.upload-item .name { min-width: 0; font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-item .state { font-size: 0.78rem; color: var(--text-muted); }
+.upload-item input[type="text"] {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 9px;
+  width: 100%;
+}
+.upload-item input[type="text"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .upload-item.is-error { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.upload-item.is-error .state { color: var(--danger); }
+.upload-item.is-done { border-color: color-mix(in srgb, var(--success) 45%, var(--border)); }
+.upload-item.is-done .state { color: var(--success); }
 .dropzone {
   border: 1.5px dashed var(--border);
   border-radius: var(--radius);
@@ -699,7 +718,71 @@ body.modal-open { overflow: hidden; }
   gap: 8px;
   cursor: pointer;
 }
+.dropzone .icon { width: 30px; height: 30px; margin: 0 auto; }
 .dropzone.is-over { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.group-picker { display: grid; gap: 3px; max-height: 230px; overflow: auto; }
+.group-option { display: flex; align-items: center; gap: 8px; font-size: 0.88rem; padding: 4px 4px; border-radius: var(--radius-sm); cursor: pointer; }
+.group-option:hover { background: var(--surface-muted); }
+.group-option .count { margin-left: auto; color: var(--text-muted); font-size: 0.78rem; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; cursor: pointer; }
+.check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+.drop-target {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: none;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  pointer-events: none;
+}
+.drop-target.is-over { display: grid; }
+.drop-target-card {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 26px 34px;
+  border: 1.5px dashed var(--accent);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-strong);
+}
+.drop-target-card .icon { width: 34px; height: 34px; color: var(--accent); }
+
+/* ------------------------------------------------------------ editable chips */
+.tag-pill.is-removable { padding-right: 5px; }
+.tag-pill .chip-name { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.tag-pill .chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tag-pill .chip-remove:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.chip-input {
+  font: inherit;
+  font-size: 0.86rem;
+  color: var(--text);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  min-width: 210px;
+}
+.chip-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ------------------------------------------------------ viewer edit + confirm */
+.viewer-edit .form-grid { grid-template-columns: minmax(0, 1fr); }
+.viewer-edit .field textarea { min-height: 76px; }
+.confirm { width: min(100%, 440px); }
+.confirm p { color: var(--text-muted); }
 
 /* ----------------------------------------------------------- settings table */
 .settings-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }

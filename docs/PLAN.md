@@ -105,7 +105,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 5 | API групп/тегов | CRUD, связи, избранное, статистика | `feat(api): groups, tags, favorites and stats endpoints` | ✅ |
 | 5.1 | Сессии | cookie-сессия для медиа-запросов | `feat(auth): session cookie so media subresources stay authorized` | ✅ |
 | 6 | Frontend: обзор | оболочка, темы, логин, masonry + infinite scroll, избранное, ленты группы/тега, просмотр only-read, быстрый «Add» | `feat(web): pinterest-style masonry feed with infinite scroll` | ✅ |
-| 7 | Frontend: просмотр/добавление | просмотр: редактирование, удаление, зум; полная форма загрузки | `feat(web): viewer modal, prompt copy and upload form` | ⬜ |
+| 7 | Frontend: просмотр/добавление | просмотр: редактирование, удаление с подтверждением, зум, группы/теги прямо в модалке; полная форма загрузки §5.1–§5.3 (очередь файлов, dropzone, предзаполнение из метаданных файла) | `feat(web): viewer modal, prompt copy and upload form` | ✅ |
 | 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ⬜ |
 | 9 | Тесты | unit + end-to-end через реальный HTTP | `test: unit and end-to-end coverage of core flows` | ⬜ |
 | 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` | ⬜ |
@@ -117,10 +117,20 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 
 ## 7. Стратегия проверки
 
-Тесты (`backend/tests`, стандарт `unittest`) поднимают **настоящий** сервер на
-эphemeral-порту с временным `data/` и проверяют сквозные сценарии: загрузка
-изображения → миниатюра → лента → поиск → редактирование → группы/теги →
-удаление, плюс пагинация, Range-запросы для видео, auth 401, path traversal,
-CSRF-заголовок, идемпотентность миграций и сохранность данных после
-«перезапуска» (повторное открытие базы). Docker-сборка проверяется пользователем
+Тесты (`backend/tests`, стандарт `unittest`) гоняют запросы через **настоящий**
+`PromptDBHandler` (разбор запроса, роутер, middleware, ответ) с временным `data/`:
+загрузка → миниатюра → лента → поиск → редактирование → группы/теги → удаление,
+плюс пагинация, Range-запросы для видео, auth 401, path traversal, CSRF-заголовок,
+идемпотентность миграций и сохранность данных после «перезапуска» (повторное
+открытие базы). Сокеты в песочнице разработки недоступны, поэтому порт не
+поднимается — транспорт заменён in-memory потоками, логика сервера остаётся
+боевой.
+
+`backend/tests/test_frontend_assets.py` проверяет контракты фронта без JS-раннера:
+оболочка и все её ассеты отдаются, ES-импорты разрешаются, каждый `getElementById`
+и каждая иконка спрайта объявлены в `index.html`, ни один модуль не печатает
+`style=""`, каждый вызов `api.…` существует, а `accept` выбора файла совпадает со
+списком форматов сервера. Именно эта проверка нашла потерянный `api.tag()`.
+
+Docker-сборка проверяется пользователем
 в среде с сетью: `docker compose up -d` (в песочнице разработки демон Docker недоступен).

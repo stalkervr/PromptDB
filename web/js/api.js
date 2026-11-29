@@ -132,6 +132,7 @@ export const api = {
   deleteGroup: (id) => request("DELETE", `/api/groups/${id}`),
 
   tags: (params = "") => request("GET", `/api/tags?${params}`),
+  tag: (id) => request("GET", `/api/tags/${id}`),
   popularTags: (limit = 60) => request("GET", `/api/tags/popular?limit=${limit}`),
   createTag: (name) => request("POST", "/api/tags", { body: { name } }),
   updateTag: (id, body) => request("PATCH", `/api/tags/${id}`, { body }),

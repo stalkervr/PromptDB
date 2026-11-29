@@ -11,7 +11,7 @@ import { loadSession, loadSettings, loadStats, state } from "./state.js";
 import { currentMode, nextMode } from "./theme.js";
 import { notify } from "./toast.js";
 import { closeViewer, currentItemId, isViewerOpen, openViewer } from "./viewer.js";
-import { pickFiles, quickAdd } from "./upload.js";
+import { isUploadFormOpen, openUploadForm } from "./upload.js";
 
 const els = {
   sidebar: document.getElementById("sidebar"),
@@ -41,6 +41,7 @@ async function boot() {
   panels.init(els.panelView);
   wireControls();
   wireBus();
+  wireDropTarget();
   syncTheme();
   onRoute((route) => {
     applyRoute(route);
@@ -362,14 +363,32 @@ function renderStats() {
 }
 
 // ------------------------------------------------------------------ add files
-async function addFiles() {
-  const files = await pickFiles();
-  if (!files.length) return;
-  notify.info(`Uploading ${files.length} file${files.length === 1 ? "" : "s"}…`);
-  const created = await quickAdd(files);
-  if (!created) return;
-  await refreshStats();
-  feed.reset();
+function addFiles(files = []) {
+  openUploadForm(files);
+}
+
+function wireDropTarget() {
+  const overlay = el("div", { class: "drop-target" }, [
+    el("div", { class: "drop-target-card" }, [icon("plus"), el("span", { text: "Drop files to add them to the library" })]),
+  ]);
+  document.body.append(overlay);
+
+  const hasFiles = (event) => Boolean(event.dataTransfer) && Array.from(event.dataTransfer.types || []).includes("Files");
+  document.addEventListener("dragover", (event) => {
+    if (!hasFiles(event) || isUploadFormOpen()) return;
+    event.preventDefault();
+    overlay.classList.add("is-over");
+  });
+  document.addEventListener("dragleave", (event) => {
+    if (event.relatedTarget === null) overlay.classList.remove("is-over");
+  });
+  document.addEventListener("drop", (event) => {
+    if (!hasFiles(event)) return;
+    overlay.classList.remove("is-over");
+    if (isUploadFormOpen()) return;
+    event.preventDefault();
+    addFiles([...event.dataTransfer.files]);
+  });
 }
 
 // ---------------------------------------------------------------- session ui

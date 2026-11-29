@@ -76,6 +76,18 @@ class ModuleContractTests(unittest.TestCase):
         for name, text in {**self.modules(), "index.html": (WEB_DIR / "index.html").read_text(encoding="utf-8")}.items():
             self.assertNotIn('style="', text, f"{name} emits an inline style attribute")
 
+    def test_every_api_call_exists(self) -> None:
+        source = (WEB_DIR / "js" / "api.js").read_text(encoding="utf-8")
+        block = source[source.index("export const api = {") :]
+        declared = set(re.findall(r"^\s*([a-zA-Z_][\w]*)\s*[:(]", block, re.MULTILINE))
+        declared |= set(re.findall(r"^\s*([a-zA-Z_][\w]*)\s*,", block, re.MULTILINE))
+        self.assertTrue(declared)
+        for name, text in self.modules().items():
+            if name == "api.js":
+                continue
+            for method in re.findall(r"\bapi\.([a-zA-Z_][\w]*)\(", text):
+                self.assertIn(method, declared, f"{name} calls unknown api.{method}()")
+
     def test_upload_picker_accepts_supported_formats(self) -> None:
         from app.media.formats import IMAGE_FORMATS, VIDEO_FORMATS
 

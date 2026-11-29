@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { EVENTS, emit } from "./bus.js";
 import { clear, copyText, downloadUrl, el, formatBytes, formatDate, formatDuration, icon } from "./dom.js";
 import { openModal } from "./modal.js";
+import { loadTagNames } from "./state.js";
 import { currentRoute, navigate } from "./router.js";
 import { notify } from "./toast.js";
 
@@ -31,6 +32,7 @@ export async function openViewer(id, { ids = null, restoreHash = null } = {}) {
     restoreHash: safeRestoreHash(restoreHash),
     skipHistory: false,
     close: null,
+    editing: false,
   };
   viewer = entry;
   entry.close = openModal(entry.root, {
@@ -44,11 +46,13 @@ export async function openViewer(id, { ids = null, restoreHash = null } = {}) {
   await load(id);
 }
 
-export function closeViewer() {
+export function closeViewer({ preserveUrl = false } = {}) {
   if (!viewer) return;
   const entry = viewer;
+  const target = entry.restoreHash;
   entry.skipHistory = true;
   entry.close();
+  if (!preserveUrl && currentRoute().name === "item") navigate(target, { replace: true });
 }
 
 export async function showItem(id, { remember = false } = {}) {
@@ -75,6 +79,7 @@ async function load(id) {
     const item = await api.item(id);
     if (!viewer) return;
     viewer.item = item;
+    viewer.editing = false;
     render();
   } catch (error) {
     if (!viewer) return;
@@ -85,11 +90,24 @@ async function load(id) {
 
 function render() {
   const entry = viewer;
-  const item = entry.item;
+  if (!entry || !entry.item) return;
+  const previous = entry.root.querySelector(".viewer-body");
+  const scrollTop = previous ? previous.scrollTop : 0;
   clear(entry.root);
-  entry.root.append(stageNode(item), sideNode(item));
-  const close = entry.root.querySelector("[data-close]");
-  if (close) close.focus();
+  entry.root.append(stageNode(entry.item), sideNode(entry.item));
+  const body = entry.root.querySelector(".viewer-body");
+  if (body) body.scrollTop = scrollTop;
+  if (!entry.editing) {
+    const close = entry.root.querySelector("[data-close]");
+    if (close) close.focus();
+  }
+}
+
+function applyDetail(detail) {
+  if (!viewer) return;
+  viewer.item = detail;
+  emit(EVENTS.itemUpdated, { item: detail });
+  render();
 }
 
 // ------------------------------------------------------------------ media side
@@ -185,13 +203,9 @@ function sideNode(item) {
     }, [icon("close")]),
   ]);
 
-  const body = el("div", { class: "viewer-body" }, [
-    actionsNode(item),
-    promptSection(item),
-    descriptionSection(item),
-    metaSection(item),
-    relationSection(item),
-  ]);
+  const body = el("div", { class: "viewer-body" }, viewer.editing
+    ? [editSection(item), relationSection(item)]
+    : [actionsNode(item), promptSection(item), descriptionSection(item), metaSection(item), relationSection(item)]);
   return el("div", { class: "viewer-side" }, [head, body]);
 }
 
@@ -232,6 +246,8 @@ function actionsNode(item) {
     actions.append(el("button", { class: "button", type: "button", onclick: () => copy(composePrompt(item), "Prompt with parameters") }, [icon("copy", "small"), "Copy with parameters"]));
   }
   actions.append(el("button", { class: "button", type: "button", onclick: () => downloadUrl(`${item.file_url}?download=1`) }, [icon("download", "small"), "Download"]));
+  actions.append(el("button", { class: "button", type: "button", onclick: () => startEdit() }, [icon("edit", "small"), "Edit"]));
+  actions.append(el("button", { class: "button danger", type: "button", onclick: () => confirmDelete(item) }, [icon("trash", "small"), "Delete"]));
   return actions;
 }
 
@@ -302,25 +318,258 @@ function extraSection(extra) {
 }
 
 function relationSection(item) {
-  const blocks = [
-    chipSection("Groups", item.groups, (group) => openScope(`/groups/${group.id}`)),
-    chipSection("Tags", item.tags, (tag) => openScope(`/tags/${tag.id}`)),
-  ];
-  return el("div", { class: "viewer-section" }, blocks);
+  return el("div", { class: "viewer-section" }, [
+    chipSection("Groups", item.groups || [], {
+      onOpen: (group) => openScope(`/groups/${group.id}`),
+      onRemove: (group) => removeFromGroup(item, group),
+      addControl: el("button", { class: "button small ghost", type: "button", onclick: () => pickGroups(item) }, "Add to group"),
+    }),
+    chipSection("Tags", item.tags || [], {
+      onOpen: (tag) => openScope(`/tags/${tag.id}`),
+      onRemove: (tag) => removeTag(item, tag),
+      addControl: tagInput(item),
+    }),
+  ]);
 }
 
-function chipSection(label, values, onClick) {
+function chipSection(label, values, options) {
   const list = el("div", { class: "chip-list" });
-  for (const value of values || []) {
-    list.append(el("button", { class: "tag-pill", type: "button", onclick: () => onClick(value) }, [el("span", { text: value.name })]));
+  const kind = label.toLowerCase();
+  for (const value of values) {
+    list.append(
+      el("span", { class: "tag-pill is-removable" }, [
+        el("button", { class: "chip-name", type: "button", title: `Open ${kind} ${value.name}`, onclick: () => options.onOpen(value) }, [el("span", { text: value.name })]),
+        el("button", {
+          class: "chip-remove",
+          type: "button",
+          title: `Remove ${kind} ${value.name}`,
+          "aria-label": `Remove ${kind} ${value.name}`,
+          onclick: () => options.onRemove(value),
+        }, [icon("close", "small")]),
+      ])
+    );
   }
-  if (!list.childNodes.length) list.append(el("span", { class: "tile-muted", text: "None yet" }));
-  return el("div", {}, [el("div", { class: "section-label", text: label }), list]);
+  if (!values.length) list.append(el("span", { class: "tile-muted", text: "None yet" }));
+  return el("div", {}, [el("div", { class: "section-label", text: label }), list, el("div", { class: "inline-form" }, options.addControl)]);
+}
+
+function tagInput(item) {
+  loadTagNames();
+  const input = el("input", { type: "text", class: "chip-input", list: "tag-suggestions", placeholder: "Add a tag, press Enter" });
+  input.addEventListener("keydown", async (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const name = input.value.trim();
+    if (!name) return;
+    input.value = "";
+    input.disabled = true;
+    try {
+      applyDetail(await api.addTag(item.id, name));
+      emit(EVENTS.dataChanged, { reason: "tags" });
+    } catch (error) {
+      notify.error(error.message);
+    } finally {
+      input.disabled = false;
+    }
+  });
+  return input;
+}
+
+async function removeFromGroup(item, group) {
+  try {
+    applyDetail(await api.removeFromGroup(item.id, group.id));
+    emit(EVENTS.dataChanged, { reason: "groups" });
+  } catch (error) {
+    notify.error(error.message);
+  }
+}
+
+async function removeTag(item, tag) {
+  try {
+    applyDetail(await api.removeTag(item.id, tag.id));
+    emit(EVENTS.dataChanged, { reason: "tags" });
+  } catch (error) {
+    notify.error(error.message);
+  }
+}
+
+async function pickGroups(item) {
+  let groups = [];
+  try {
+    groups = (await api.groups("limit=500&sort=name")).groups;
+  } catch (error) {
+    notify.error(error.message);
+    return;
+  }
+  const member = new Set((item.groups || []).map((group) => group.id));
+  const rows = new Map();
+  const list = el("div", { class: "group-picker" });
+  for (const group of groups) {
+    const checkbox = el("input", { type: "checkbox", checked: member.has(group.id) ? "checked" : null });
+    rows.set(group.id, checkbox);
+    list.append(
+      el("label", { class: "group-option" }, [
+        checkbox,
+        el("span", { text: group.name }),
+        el("span", { class: "count", text: String(group.item_count) }),
+      ])
+    );
+  }
+  if (!groups.length) list.append(el("span", { class: "tile-muted", text: "No groups yet — create one below." }));
+
+  const nameField = el("input", { type: "text", placeholder: "New group name", "aria-label": "New group name" });
+  const errorEl = el("p", { class: "field-error", hidden: true });
+  const apply = el("button", { class: "button primary", type: "button" }, "Apply");
+  const titleId = "group-picker-title";
+  apply.addEventListener("click", async () => {
+    apply.disabled = true;
+    try {
+      let detail = viewer && viewer.item;
+      for (const [id, checkbox] of rows) {
+        if (checkbox.checked && !member.has(id)) detail = await api.addToGroup(item.id, id);
+        else if (!checkbox.checked && member.has(id)) detail = await api.removeFromGroup(item.id, id);
+      }
+      const name = nameField.value.trim();
+      if (name) detail = await api.addToGroup(item.id, name);
+      if (detail) applyDetail(detail);
+      emit(EVENTS.dataChanged, { reason: "groups" });
+      closeThis();
+    } catch (error) {
+      errorEl.hidden = false;
+      errorEl.textContent = error.message;
+      apply.disabled = false;
+    }
+  });
+
+  const node = el("div", { class: "modal" }, [
+    el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: "Move to group" })]),
+    el("div", { class: "modal-scroll" }, list),
+    el("div", { class: "field" }, [el("label", { text: "Create and add a new group" }), nameField]),
+    errorEl,
+    el("div", { class: "modal-actions" }, [el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Cancel"), apply]),
+  ]);
+  const closeThis = openModal(node, { labelledBy: titleId });
+}
+
+// ---------------------------------------------------------------- edit + delete
+function startEdit() {
+  if (!viewer) return;
+  viewer.editing = true;
+  render();
+  const first = viewer.root.querySelector(".viewer-edit input, .viewer-edit textarea");
+  if (first) first.focus();
+}
+
+function editSection(item) {
+  const controls = {};
+  const add = (key, label, options = {}) => {
+    const input = options.multiline
+      ? el("textarea", { rows: String(options.rows || 4) })
+      : el("input", { type: options.type || "text" });
+    if (options.max) input.maxLength = options.max;
+    if (options.min !== undefined) input.min = String(options.min);
+    if (options.maxValue !== undefined) input.max = String(options.maxValue);
+    if (options.step) input.step = options.step;
+    input.value = valueFor(item, key, options);
+    controls[key] = input;
+    return el("div", { class: "field" }, [el("label", { text: label }), input]);
+  };
+
+  const errorEl = el("p", { class: "field-error", hidden: true });
+  const save = el("button", { class: "button primary", type: "button" }, [icon("copy", "small"), "Save changes"]);
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    try {
+      const detail = await api.updateItem(item.id, collectEdit(controls));
+      viewer.editing = false;
+      applyDetail(detail);
+      emit(EVENTS.dataChanged, { reason: "edit" });
+      notify.success("Changes saved");
+    } catch (error) {
+      errorEl.hidden = false;
+      errorEl.textContent = error.message;
+      save.disabled = false;
+    }
+  });
+
+  return el("div", { class: "viewer-section viewer-edit" }, [
+    el("div", { class: "section-label", text: "Edit material" }),
+    el("div", { class: "form-grid" }, [
+      wide(add("title", "Title", { max: 200 })),
+      wide(add("prompt", "Prompt", { multiline: true, rows: 6, max: 32000 })),
+      wide(add("negative_prompt", "Negative prompt", { multiline: true, rows: 3, max: 32000 })),
+      wide(add("description", "Description", { multiline: true, rows: 3, max: 8000 })),
+      add("model_name", "Model", { max: 120 }),
+      add("seed", "Seed", { max: 64 }),
+      add("sampler", "Sampler", { max: 64 }),
+      add("steps", "Steps", { type: "number", min: 0, maxValue: 10000 }),
+      add("cfg_scale", "CFG scale", { type: "number", min: 0, maxValue: 1000, step: "0.1" }),
+      wide(add("extra_parameters", "Extra parameters", { multiline: true, rows: 3 })),
+    ]),
+    el("p", { class: "hint", text: "The file itself is not replaced here — upload the material again to change the image or video." }),
+    errorEl,
+    el("div", { class: "modal-actions" }, [
+      el("button", { class: "button", type: "button", onclick: () => { viewer.editing = false; render(); } }, "Cancel"),
+      save,
+    ]),
+  ]);
+}
+
+function valueFor(item, key, options) {
+  if (key === "extra_parameters") {
+    const extra = item.extra_parameters;
+    if (!extra) return "";
+    return typeof extra === "string" ? extra : JSON.stringify(extra, null, 2);
+  }
+  const value = item[key];
+  return value === null || value === undefined ? "" : String(value);
+}
+
+function collectEdit(controls) {
+  const body = {};
+  for (const [key, input] of Object.entries(controls)) body[key] = input.value.trim();
+  if (body.steps !== "") body.steps = Number(body.steps);
+  if (body.cfg_scale !== "") body.cfg_scale = Number(body.cfg_scale);
+  return body;
+}
+
+function confirmDelete(item) {
+  const title = item.title || `Material #${item.id}`;
+  const titleId = "confirm-delete-title";
+  const remove = el("button", { class: "button danger", type: "button" }, [icon("trash", "small"), "Delete for good"]);
+  const node = el("div", { class: "modal confirm" }, [
+    el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: "Delete this material?" })]),
+    el("p", { text: `“${title}” will be removed from the library together with its file, thumbnail and preview. This cannot be undone.` }),
+    el("div", { class: "modal-actions" }, [
+      el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Keep it"),
+      remove,
+    ]),
+  ]);
+  const closeThis = openModal(node, { labelledBy: titleId });
+  remove.addEventListener("click", async () => {
+    remove.disabled = true;
+    try {
+      await api.deleteItem(item.id);
+      emit(EVENTS.itemRemoved, { id: item.id });
+      emit(EVENTS.dataChanged, { reason: "delete" });
+      closeThis();
+      closeViewer();
+      notify.success(`“${title}” deleted`);
+    } catch (error) {
+      remove.disabled = false;
+      notify.error(error.message);
+    }
+  });
 }
 
 function openScope(path) {
-  closeViewer();
+  closeViewer({ preserveUrl: true });
   navigate(path);
+}
+
+function wide(node) {
+  node.classList.add("wide");
+  return node;
 }
 
 // --------------------------------------------------------------------- clipboard
@@ -366,6 +615,12 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     const button = viewer.root.querySelector(".viewer-head .icon-button");
     if (button) toggleFavorite(button, viewer.item);
+  } else if (event.key.toLowerCase() === "e" && viewer.item && !viewer.editing) {
+    event.preventDefault();
+    startEdit();
+  } else if (event.key === "Delete" && viewer.item && !viewer.editing) {
+    event.preventDefault();
+    confirmDelete(viewer.item);
   }
 });
 
