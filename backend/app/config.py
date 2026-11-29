@@ -95,7 +95,7 @@ class Config:
             previews_dir=_env_path("PROMPTDB_PREVIEWS_DIR", data_dir / "previews", base),
             uploads_dir=_env_path("PROMPTDB_UPLOADS_DIR", data_dir / "uploads", base),
             migrations_dir=(Path(__file__).resolve().parent.parent / "migrations"),
-            static_dir=(Path(__file__).resolve().parent.parent.parent / "web"),
+            static_dir=_env_path("PROMPTDB_STATIC_DIR", Path(__file__).resolve().parent.parent.parent / "web", base),
             database_path=_env_path("PROMPTDB_DB_PATH", data_dir / "library.db", base),
             host=_env("PROMPTDB_HOST", "0.0.0.0"),
             port=_env_int("PROMPTDB_PORT", 8765, minimum=1, maximum=65535),

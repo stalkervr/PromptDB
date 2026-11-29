@@ -75,7 +75,3 @@ CREATE INDEX idx_groups_created  ON groups (created_at, id);
 CREATE INDEX idx_tags_created    ON tags (created_at, id);
 CREATE INDEX idx_media_groups_group ON media_groups (group_id, media_id);
 CREATE INDEX idx_media_tags_tag     ON media_tags (tag_id, media_id);
-
-INSERT INTO app_settings (key, value, updated_at) VALUES
-    ('thumbnail_max_edge', '480', strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
-    ('items_per_page', '60', strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now'));
