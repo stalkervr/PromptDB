@@ -1,0 +1,115 @@
+# План разработки — AI Prompt Library
+
+Документ фиксирует выбранный стек, архитектуру и поэтапный план реализации
+спецификации `PROMPT_LIBRARY_SPEC.md`. Каждый этап завершается коммитом.
+
+## 1. Выбор технологического стека
+
+Критерии из спецификации (§11): простота self-hosted развёртывания один
+`docker compose up -d`, надёжность хранения, производительность на 10 000+
+изображений, простая резервная копия, отсутствие внешних облаков и обязательных
+внешних API, возможность развития.
+
+| Слой | Решение | Обоснование |
+|---|---|---|
+| Backend | Python 3.12+ (stdlib: `http.server`, `sqlite3`, `hashlib`, `mimetypes`) | Один процесс-монологит, нулевые runtime-зависимости → минимальная поверхность уязвимостей, мгновенный старт, простое обновление образа |
+| Изображения | Pillow (единственная внешняя зависимость) | Зрелая библиотека: JPG/PNG/WEBP/GIF/AVIF, генерация миниатюр |
+| Видео | `ffmpeg` / `ffprobe` (outils в образе) | Метаданные и превью-кадр; при отсутствии бинарника приложение деградирует корректно |
+| База данных | SQLite (WAL) + FTS5 | Отдельный файл → резервное копирование одной кнопией; FTS5 — полнотекстовый поиск по промтам; миграции — простые `.sql` |
+| Frontend | Vanilla JS (ES-модули) + CSS без сборщика | Нет `node_modules` в образе, нет сборки, кэширование по ETag; при этом Masonry, IntersectionObserver и theme switching полностью реализуются нативно |
+| Деплой | Docker (multi-stage) + docker-compose, volumes | Требование §14 |
+
+Отказ от SPA-фреймворка осознанный: приложение обслуживает один пользователь
+на своём сервере, рендерится на клиенте из простых модулей, а сборщик Vite/React
+добавил бы цепочку сборки без выигрыша для требований спецификации.
+
+## 2. Архитектура
+
+```
+Browser (vanilla JS: masonry feed, viewer modal, upload form)
+   │  JSON API + HTTP Basic auth + Range для видео
+   ▼
+backend/app
+   ├── web/        HTTP-сервер, роутер, запрос/ответ, multipart, static
+   ├── api/        items, groups, tags, uploads, settings (thin слой)
+   ├── queries.py  SQL: поиск, фильтрация, сортировка, пагинация
+   ├── media/      хранилище файлов, миниатюры, видео-метаданные, загрузка
+   ├── auth.py     HTTP Basic + scrypt хэш пароля
+   ├── db.py       соединения, миграции, pragma
+   └── config.py   переменные окружения
+   ▼
+data/  (один volume)
+   ├── library.db          SQLite
+   ├── originals/<yy>/<id>.<ext>
+   ├── thumbs/<yy>/<id>.webp
+   ├── previews/<yy>/<id>.jpg     (видео-превью)
+   └── uploads/                   временные загрузки
+```
+
+Модули зависят только внутрь: `api → queries/media → db/config`. Frontend не
+знает о путях на диске: файлы отдаются эндпоинтами `/api/items/{id}/file|thumb|preview`,
+путь всегда берётся из базы, а не из запроса (защита от path traversal).
+
+## 3. Модель данных (§12)
+
+`media_items`, `groups`, `tags`, `media_groups`, `media_tags`, `app_settings`,
+`schema_migrations`; FTS5-таблица `media_search` с внешним содержимым и
+триггерами синхронизации. Связи многие-ко-многим с `ON DELETE CASCADE`,
+уникальность имён групп/тегов (NOCASE), индексы по полям сортировки, поиска,
+фильтрации и избранного. Удаление группы не удаляет материалы.
+
+## 4. API (§12.1)
+
+| Метод | Назначение |
+|---|---|
+| `GET /api/health` | готовность, версия |
+| `GET/POST /api/items` | лента с фильтрами/сортировкой/пагинацией; создание |
+| `GET/PATCH/DELETE /api/items/{id}` | просмотр, редактирование, удаление |
+| `POST /api/items/{id}/favorite` | избранное |
+| `POST/DELETE /api/items/{id}/groups/{gid}` | состав групп |
+| `GET /api/items/{id}/file\|thumb\|preview` | раздача медиа c Range/ETag |
+| `POST /api/uploads` | multipart/range-safe загрузка файла во временное хранилище |
+| `GET/POST/PATCH/DELETE /api/groups` | группы |
+| `GET/POST/PATCH/DELETE /api/tags` | теги (популярные, счётчики) |
+| `GET/PUT /api/settings` | настройки (размер миниатюр, размер страницы) |
+| `GET /api/stats` | счётчики для сайдбара |
+
+Списки: `limit`/`offset` + `total` (серверная пагинация для infinite scroll).
+
+## 5. Безопасность (§13)
+
+HTTP Basic (отключаемый `AUTH_ENABLED=false`), пароль — `hashlib.scrypt`,
+константное сравнение; whitelist расширений и MIME, проверка «магии» файла,
+лимит размера; сгенерированные имена файлов (`<id>.<ext>`), никакого
+пользовательского пути на диске; параметры SQL только через placeholders;
+HTML экранируется на клиенте (`textContent`); `X-Content-Type-Options`,
+`Content-Disposition` для оригиналов, отсутствие CORS для write-операций +
+обязательный заголовок `X-Requested-With` (CSRF-защита); статика отдаётся из
+белого списка с нормализацией пути.
+
+## 6. Этапы
+
+| # | Этап | Результат | Коммит |
+|---|---|---|---|
+| 0 | Инициализация | `.gitignore`, план | `chore: initialize repository and development plan` |
+| 1 | Каркас backend | config, db, миграции, схема | `feat(db): configuration, sqlite schema and migrations` |
+| 2 | HTTP-слой | сервер, роутер, запрос/ответ, multipart, static, auth | `feat(web): http server, router, multipart and basic auth` |
+| 3 | Медиа-слой | загрузка, валидация, миниатюры, видео-метаданные | `feat(media): upload store, thumbnails and video metadata` |
+| 4 | API материалов | CRUD, фильтры, поиск, пагинация | `feat(api): items CRUD with search, filters and pagination` |
+| 5 | API групп/тегов | CRUD, связи, избранное, статистика | `feat(api): groups, tags, favorites and stats endpoints` |
+| 6 | Frontend: лента | layout, masonry, infinite scroll | `feat(web): pinterest-style masonry feed with infinite scroll` |
+| 7 | Frontend: просмотр/добавление | модалка, копирование промтов, форма загрузки | `feat(web): viewer modal, prompt copy and upload form` |
+| 8 | Frontend: organization | группы, теги, избранное, настройки, темы | `feat(web): groups, tags, favorites, settings and theming` |
+| 9 | Тесты | unit + end-to-end через реальный HTTP | `test: unit and end-to-end coverage of core flows` |
+| 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` |
+| 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` |
+
+## 7. Стратегия проверки
+
+Тесты (`backend/tests`, стандарт `unittest`) поднимают **настоящий** сервер на
+эphemeral-порту с временным `data/` и проверяют сквозные сценарии: загрузка
+изображения → миниатюра → лента → поиск → редактирование → группы/теги →
+удаление, плюс пагинация, Range-запросы для видео, auth 401, path traversal,
+CSRF-заголовок, идемпотентность миграций и сохранность данных после
+«перезапуска» (повторное открытие базы). Docker-сборка проверяется пользователем
+в среде с сетью: `docker compose up -d` (в песочнице разработки демон Docker недоступен).

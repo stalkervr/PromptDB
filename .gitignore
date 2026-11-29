@@ -1,0 +1,33 @@
+# Runtime data (database + media library)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Local configuration
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Backups & archives
+backups/
+*.tar
+*.tar.gz
+*.zip
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# Local git dir used by the sandboxed dev environment (see README "Sandbox note")
+.git-alt/
