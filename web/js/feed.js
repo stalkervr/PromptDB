@@ -125,8 +125,15 @@ async function loadNextPage() {
   const activeToken = token;
   renderStatus("loading");
   try {
-    const request = context.scope === "group" ? api.groupItems : context.scope === "tag" ? api.tagItems : api.items;
-    const payload = await request(context.id, requestParams());
+    // Each scope has its own endpoint signature: group/tag routes take the id
+    // first, the plain feed takes only the query string.
+    const params = requestParams();
+    const payload =
+      context.scope === "group"
+        ? await api.groupItems(context.id, params)
+        : context.scope === "tag"
+          ? await api.tagItems(context.id, params)
+          : await api.items(params);
     if (activeToken !== token) return;
     total = payload.total;
     offset = payload.offset + payload.items.length;

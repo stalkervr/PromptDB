@@ -126,6 +126,25 @@ class ModuleContractTests(unittest.TestCase):
 
         self.assertIn("media-src 'self'", DEFAULT_HEADERS["Content-Security-Policy"])
 
+    def test_feed_filters_reach_the_items_endpoint(self) -> None:
+        # All/Images/Videos, search and sort travel as a query string. The plain
+        # feed takes that string as its first argument while group/tag endpoints
+        # take an id first: mixing the signatures silently drops every filter.
+        source = self.modules()["feed.js"]
+        self.assertRegex(source, r"api\.items\(params\)", "the feed must pass its query string to /api/items")
+        self.assertNotIn("api.items(context.id", source)
+
+        sent = set(re.findall(r'params\.set\("([a-z_]+)"', source))
+        self.assertTrue({"type", "sort", "q", "limit", "offset"} <= sent, sent)
+
+        endpoint = (Path(__file__).resolve().parents[1] / "app" / "api" / "items.py").read_text(encoding="utf-8")
+        understood = set(re.findall(r'request\.(?:query|int_query|query_list)\("([a-z_]+)"', endpoint))
+        for name in sorted(sent):
+            self.assertIn(name, understood, f"the feed sends ?{name}= but the items endpoint ignores it")
+
+        for scope in ("groupItems", "tagItems"):
+            self.assertRegex(source, rf"api\.{scope}\(context\.id, params\)")
+
     def test_upload_form_keeps_only_the_core_fields_up_front(self) -> None:
         # The form is meant to ask for two prompts and a group; the remaining
         # inputs live in a collapsed block so a quick drop stays a two-field job.
