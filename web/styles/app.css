@@ -638,7 +638,9 @@ body.modal-open .main { overflow: hidden; }
   overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(340px, 0.95fr);
-  max-height: 94vh;
+  grid-template-rows: minmax(0, 1fr);
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
   animation: pop 160ms ease both;
 }
 .viewer-stage {
@@ -646,11 +648,19 @@ body.modal-open .main { overflow: hidden; }
   background: color-mix(in srgb, var(--bg) 70%, black 30%);
   display: grid;
   place-items: center;
-  min-height: 320px;
+  min-height: 0;
   overflow: auto;
 }
+/* vh caps let tall media escape the stage box; the second declaration binds
+   media to the stage height for browsers that support it. */
 .viewer-stage img,
-.viewer-stage video { max-width: 100%; max-height: 94vh; display: block; object-fit: contain; }
+.viewer-stage video {
+  max-width: 100%;
+  max-height: 94vh;
+  max-height: 100%;
+  display: block;
+  object-fit: contain;
+}
 .viewer-stage.is-zoomed img { max-width: none; max-height: none; cursor: zoom-out; }
 .viewer-stage:not(.is-zoomed) img { cursor: zoom-in; }
 .viewer-stage-bar {
@@ -665,11 +675,26 @@ body.modal-open .main { overflow: hidden; }
   background: var(--overlay);
 }
 .viewer-stage-bar .icon-button { color: #fff; width: 34px; height: 34px; }
-.viewer-side { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--border); }
+.viewer-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+}
 .viewer-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .viewer-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-counter { color: var(--text-muted); font-size: 0.82rem; white-space: nowrap; }
-.viewer-body { padding: 14px; overflow: auto; display: grid; gap: 14px; }
+.viewer-body {
+  padding: 14px;
+  overflow: auto;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
 .viewer-section { display: grid; gap: 12px; }
 .viewer-body .section-label { margin-bottom: 6px; }
 .viewer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -895,9 +920,14 @@ body.modal-open .main { overflow: hidden; }
     z-index: 35;
   }
   .topbar-menu { display: inline-grid; }
-  .viewer { grid-template-columns: minmax(0, 1fr); max-height: 96vh; }
+  .viewer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    max-height: calc(100dvh - 36px);
+  }
   .viewer-side { border-left: 0; border-top: 1px solid var(--border); }
-  .viewer-stage img, .viewer-stage video { max-height: 55vh; }
+  .viewer-stage img,
+  .viewer-stage video { max-height: 100%; }
   .main { padding: 14px 12px 56px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }

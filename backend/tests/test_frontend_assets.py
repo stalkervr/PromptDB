@@ -190,6 +190,28 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
+    def test_viewer_media_fits_the_dialog_and_params_scroll(self) -> None:
+        # Auto grid rows let the parameter panel size the only row, so
+        # `overflow: hidden` clipped the media and left nothing to scroll in.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        viewer = css[css.index(".viewer {\n") : css.index(".viewer-stage {")]
+        self.assertIn("grid-template-rows: minmax(0, 1fr)", viewer)
+        self.assertIn("max-height: calc(100dvh - 36px)", viewer)
+
+        stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage-bar {")]
+        self.assertIn("min-height: 0", stage)
+        self.assertIn("max-height: 100%", stage)
+        self.assertIn("object-fit: contain", stage)
+        self.assertNotIn("max-height: 55vh", css)
+
+        side = css[css.index(".viewer-side {") : css.index(".viewer-head {")]
+        self.assertIn("min-height: 0", side)
+
+        body = css[css.index(".viewer-body {") : css.index(".viewer-section {")]
+        self.assertIn("flex: 1", body)
+        self.assertIn("min-height: 0", body)
+        self.assertIn("overflow: auto", body)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
