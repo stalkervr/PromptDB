@@ -43,7 +43,9 @@ make seed    # scripts/seed_demo.py генерирует изображения 
 ## Установка без Docker
 
 Нужен Python 3.12+ и Pillow; `ffmpeg`/`ffprobe` опциональны (нужны только для
-превью-кадров видео).
+превью-кадров видео). Без них лента показывает первый кадр видео средствами
+браузера; настоящие превью-кадры появятся после установки `ffmpeg` и команды
+`python3 -m app previews`.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -55,6 +57,7 @@ export PROMPTDB_USERNAME=admin PROMPTDB_PASSWORD_HASH='<хэш>'
 python3 -m app migrate                # схема + FTS5
 python3 -m app serve                  # http://0.0.0.0:8765
 python3 -m app stats                  # счётчики библиотеки
+python3 -m app previews               # пересобрать недостающие миниатюры и кадры видео
 ```
 
 По умолчанию база и файлы создаются в `./data` относительно каталога запуска;

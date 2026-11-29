@@ -75,6 +75,7 @@ export function reset() {
   loading = false;
   entries = new Map();
   clear(feedEl);
+  frameObserver.disconnect();
   columns = [];
   columnCount = 0;
   renderStatus("idle");

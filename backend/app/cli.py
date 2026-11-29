@@ -1,4 +1,4 @@
-"""Command line interface: serve, migrate, hash-password, stats."""
+"""Command line interface: serve, migrate, hash-password, stats, previews."""
 
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("stats", help="print library counters")
     hash_cmd = subparsers.add_parser("hash-password", help="print a scrypt hash for PROMPTDB_PASSWORD_HASH")
     hash_cmd.add_argument("--password", help="password to hash (prompted when omitted)")
+    derive_cmd = subparsers.add_parser("previews", help="rebuild missing thumbnails and video preview frames")
+    derive_cmd.add_argument("--force", action="store_true", help="rebuild derived files that already exist")
     return parser
 
 
@@ -53,6 +55,18 @@ def main(argv: list[str]) -> int:
         payload = stats_handler(app, None, None)
         print(json.dumps(json.loads(payload.body.decode("utf-8")), indent=2))
         app.db.close()
+        return 0
+    if args.command == "previews":
+        from .media import derive
+
+        app = Application(config)
+        try:
+            report = derive.regenerate(app, force=args.force)
+            print(report.as_text())
+            if report.skipped:
+                print(derive.missing_tool_hint())
+        finally:
+            app.db.close()
         return 0
     if args.command == "hash-password":
         password = args.password or getpass.getpass("password: ")

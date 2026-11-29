@@ -5,7 +5,7 @@ DATA_DIR ?= ./data
 BACKUP_DIR ?= ./backups
 PY ?= python3
 
-.PHONY: help config build up down restart logs ps test check js-check seed backup restore restore-check perms clean
+.PHONY: help config build up down restart logs ps test check js-check seed previews backup restore restore-check perms clean
 
 help:
 	@echo "PromptDB"
@@ -20,6 +20,7 @@ help:
 	@echo "  make test        run the backend test suite"
 	@echo "  make check       tests + JavaScript syntax check"
 	@echo "  make seed        fill an empty library with demo material"
+	@echo "  make previews    rebuild missing thumbnails and video frames"
 	@echo "  make backup      write a consistent snapshot into $(BACKUP_DIR)"
 	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
 	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
@@ -57,6 +58,9 @@ check: test js-check
 
 seed:
 	cd backend && $(PY) ../scripts/seed_demo.py
+
+previews:
+	cd backend && $(PY) -m app previews
 
 backup:
 	PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) ./scripts/backup.sh

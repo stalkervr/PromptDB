@@ -143,7 +143,7 @@ server {
 | `Permission denied` при старте | права на `data/` → `make perms` или `PROMPTDB_UID/GID` |
 | `search_engine: "like"` в `/api/health` | сборка SQLite без FTS5; поиск работает через `LIKE`, результаты чуть менее точные |
 | `database is locked` | второй писатель на том же файле (например, `sqlite3` CLI в той же папке); у приложения `busy_timeout = 30 s` |
-| у видео нет превью | в образе/хосте нет `ffmpeg`; проверьте `PROMPTDB_FFMPEG_PATH` |
+| у видео нет превью-кадра (`has_preview: false`) | в образе/хосте нет `ffmpeg`; проверьте `PROMPTDB_FFMPEG_PATH`, затем `python3 -m app previews`. Лента при этом всё равно показывает первый кадр — его рисует браузер |
 | `413` от nginx, а не от приложения | `client_max_body_size` меньше `PROMPTDB_MAX_UPLOAD_MB` |
 | миниатюри нет, `has_thumb: false` | в Pillow нет кодека нужного формата; миниатюра пишется в PNG/JPEG либо пропускается |
 | браузер снова спрашивает пароль | сессия живёт 30 дней; убедитесь, что cookie не отбрасывается (`PROMPTDB_COOKIE_SECURE` ≠ HTTPS) |
@@ -153,5 +153,6 @@ server {
 ```bash
 docker compose exec promptdb stats            # счётчики и объём хранилища
 cd backend && python3 -m app stats            # то же на bare metal
+cd backend && python3 -m app previews         # пересобрать недостающие миниатюры и кадры
 curl -s localhost:8765/api/health             # готовность и поисковый движок
 ```
