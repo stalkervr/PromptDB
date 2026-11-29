@@ -126,6 +126,24 @@ class ModuleContractTests(unittest.TestCase):
 
         self.assertIn("media-src 'self'", DEFAULT_HEADERS["Content-Security-Policy"])
 
+    def test_upload_form_keeps_only_the_core_fields_up_front(self) -> None:
+        # The form is meant to ask for two prompts and a group; the remaining
+        # inputs live in a collapsed block so a quick drop stays a two-field job.
+        source = self.modules()["upload.js"]
+        core = source[source.index('el("div", { class: "form-grid" }') : source.index('class: "advanced-head"')]
+        self.assertIn("fields.prompt.wrap", core)
+        self.assertIn("fields.negative_prompt.wrap", core)
+        self.assertIn("groupField", core)
+
+        advanced = source[source.index('class: "form-grid", id: "upload-advanced"') : source.index("session.root.append(")]
+        self.assertTrue(advanced)
+        for secondary in ("fields.description.wrap", "tagFieldWrap", "fields.model_name.wrap", "fields.seed.wrap", "fields.extra_parameters.wrap", "favorite.wrap"):
+            self.assertIn(secondary, advanced, f"{secondary} belongs to the collapsed block")
+            self.assertNotIn(secondary, core, f"{secondary} must not sit in the core grid")
+        self.assertIn("advancedGrid.hidden = true", source)
+        self.assertIn('"aria-expanded"', source)
+        self.assertIn("session.advancedNote", source)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

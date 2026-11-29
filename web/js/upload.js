@@ -10,6 +10,7 @@ import { notify } from "./toast.js";
 export const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,video/mp4,video/quicktime,video/webm";
 
 const HINT_FIELDS = ["prompt", "negative_prompt", "model_name", "seed", "sampler", "steps", "cfg_scale"];
+const CORE_FIELDS = ["prompt", "negative_prompt"];
 
 let picker = null;
 let pending = null;
@@ -190,6 +191,43 @@ function buildForm(initialFiles) {
     session.stage(event.dataTransfer && event.dataTransfer.files ? [...event.dataTransfer.files] : []);
   });
 
+  const groupField = el("div", { class: "field" }, [
+    el("label", { text: "Groups" }),
+    groupList,
+    el("div", { class: "inline-form" }, [newGroupField, el("button", { class: "button small ghost", type: "button", onclick: () => addGroup(newGroupField) }, "Add group")]),
+  ]);
+  const tagFieldWrap = el("div", { class: "field" }, [
+    el("label", { text: "Tags" }),
+    tagChips,
+    el("div", { class: "inline-form" }, [tagField, el("span", { class: "hint", text: "Unknown tags are created automatically." })]),
+  ]);
+
+  // Only the prompts and the group picker stay on the surface; everything else
+  // is secondary and lives in a collapsed block. Hidden fields still hold the
+  // values prefilled from file metadata, so nothing is lost on save.
+  const advancedGrid = el("div", { class: "form-grid", id: "upload-advanced" }, [
+    wide(fields.description.wrap),
+    wide(tagFieldWrap),
+    fields.model_name.wrap,
+    fields.seed.wrap,
+    fields.sampler.wrap,
+    fields.steps.wrap,
+    fields.cfg_scale.wrap,
+    wide(fields.extra_parameters.wrap),
+    wide(favorite.wrap),
+  ]);
+  advancedGrid.hidden = true;
+
+  const advancedNote = el("span", { class: "advanced-note", hidden: true });
+  const advancedToggle = el("button", { class: "button small ghost advanced-toggle", type: "button", "aria-expanded": "false", "aria-controls": "upload-advanced" }, [icon("chevron", "small"), "More fields", advancedNote]);
+  session.advancedNote = advancedNote;
+  advancedToggle.addEventListener("click", () => {
+    const open = advancedGrid.hidden;
+    advancedGrid.hidden = !open;
+    advancedToggle.classList.toggle("is-open", open);
+    advancedToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+
   session.root.append(
     el("div", { class: "modal-head" }, [
       el("h2", { id: "upload-title", text: "Add materials" }),
@@ -206,29 +244,10 @@ function buildForm(initialFiles) {
       el("div", { class: "form-grid" }, [
         wide(fields.prompt.wrap),
         wide(fields.negative_prompt.wrap),
-        wide(fields.description.wrap),
-        fields.model_name.wrap,
-        fields.seed.wrap,
-        fields.sampler.wrap,
-        fields.steps.wrap,
-        fields.cfg_scale.wrap,
-        wide(fields.extra_parameters.wrap),
-        wide(
-          el("div", { class: "field" }, [
-            el("label", { text: "Groups" }),
-            groupList,
-            el("div", { class: "inline-form" }, [newGroupField, el("button", { class: "button small ghost", type: "button", onclick: () => addGroup(newGroupField) }, "Add group")]),
-          ])
-        ),
-        wide(
-          el("div", { class: "field" }, [
-            el("label", { text: "Tags" }),
-            tagChips,
-            el("div", { class: "inline-form" }, [tagField, el("span", { class: "hint", text: "Unknown tags are created automatically." })]),
-          ])
-        ),
+        wide(groupField),
       ]),
-      favorite.wrap,
+      el("div", { class: "advanced-head" }, [advancedToggle]),
+      advancedGrid,
     ]),
     el("div", { class: "modal-actions" }, [
       el("button", { class: "button", type: "button", onclick: () => session.close() }, "Cancel"),
@@ -404,6 +423,7 @@ async function stageEntry(session, entry) {
 
 function prefillFromHints(session, hints) {
   let used = false;
+  let hidden = 0;
   for (const key of HINT_FIELDS) {
     const control = session.controls[key];
     const value = hints[key];
@@ -411,6 +431,11 @@ function prefillFromHints(session, hints) {
     if (control.value.trim()) continue;
     control.value = String(value);
     used = true;
+    if (!CORE_FIELDS.includes(key)) hidden += 1;
+  }
+  if (hidden && session.advancedNote) {
+    session.advancedNote.textContent = `${hidden} filled from file`;
+    session.advancedNote.hidden = false;
   }
   return used;
 }

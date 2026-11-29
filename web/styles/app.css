@@ -566,6 +566,12 @@ a:hover { text-decoration: underline; }
 .form-grid { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .form-grid .wide { grid-column: 1 / -1; }
 
+.advanced-head { display: flex; align-items: center; gap: 12px; }
+.advanced-head::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.advanced-toggle .icon { transition: transform 140ms ease; }
+.advanced-toggle.is-open .icon { transform: rotate(180deg); }
+.advanced-note { font-size: 0.76rem; color: var(--text-muted); }
+
 /* -------------------------------------------------------------------- modal */
 .modal-root {
   position: fixed;
