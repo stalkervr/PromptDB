@@ -226,6 +226,9 @@ function buildForm(initialFiles) {
     advancedGrid.hidden = !open;
     advancedToggle.classList.toggle("is-open", open);
     advancedToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    // The body scrolls, so bring whatever just changed back into the viewport.
+    const target = open ? advancedGrid : advancedToggle;
+    requestAnimationFrame(() => target.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   });
 
   session.root.append(

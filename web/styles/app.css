@@ -583,6 +583,8 @@ a:hover { text-decoration: underline; }
   background: var(--overlay);
   overflow: auto;
 }
+/* never center a taller-than-viewport dialog into an unreachable top edge */
+.modal-root { align-items: safe center; }
 .modal-root.is-open { animation: fade 140ms ease both; }
 .modal-root.is-nested { z-index: 80; }
 body.modal-open { overflow: hidden; }
@@ -604,6 +606,16 @@ body.modal-open { overflow: hidden; }
 .modal-head h2 { flex: 1; }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .modal-scroll { max-height: min(72vh, 100%); overflow: auto; }
+
+/* A modal that owns a scroll region must fit the viewport. Without this the
+   whole dialog grows when a collapsed block opens, its new fields land below
+   the fold and the toggle looks broken. */
+.modal:has(.modal-scroll) {
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.modal:has(.modal-scroll) .modal-scroll { max-height: none; min-height: 0; overscroll-behavior: contain; }
 
 /* ------------------------------------------------------------------- viewer */
 .viewer {

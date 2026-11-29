@@ -126,6 +126,18 @@ class ModuleContractTests(unittest.TestCase):
 
         self.assertIn("media-src 'self'", DEFAULT_HEADERS["Content-Security-Policy"])
 
+    def test_collapsed_upload_fields_stay_reachable(self) -> None:
+        # The upload form is taller than the viewport, so a block that opens at
+        # its bottom is invisible unless the dialog fits the screen and the new
+        # section is scrolled into view.
+        source = self.modules()["upload.js"]
+        self.assertRegex(source, r"scrollIntoView\(\{[^}]*block:\s\"nearest\"")
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn(".modal:has(.modal-scroll)", css)
+        self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto", css)
+        self.assertIn(".modal-root { align-items: safe center; }", css)
+
     def test_feed_filters_reach_the_items_endpoint(self) -> None:
         # All/Images/Videos, search and sort travel as a query string. The plain
         # feed takes that string as its first argument while group/tag endpoints
