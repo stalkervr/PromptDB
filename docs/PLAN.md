@@ -107,7 +107,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 6 | Frontend: обзор | оболочка, темы, логин, masonry + infinite scroll, избранное, ленты группы/тега, просмотр only-read, быстрый «Add» | `feat(web): pinterest-style masonry feed with infinite scroll` | ✅ |
 | 7 | Frontend: просмотр/добавление | просмотр: редактирование, удаление с подтверждением, зум, группы/теги прямо в модалке; полная форма загрузки §5.1–§5.3 (очередь файлов, dropzone, предзаполнение из метаданных файла) | `feat(web): viewer modal, prompt copy and upload form` | ✅ |
 | 8 | Frontend: organization | CRUD групп/тегов, обложки, merge тегов, настройки, счётчики | `feat(web): groups, tags, favorites, settings and theming` | ✅ |
-| 9 | Тесты | unit + end-to-end через реальный HTTP | `test: unit and end-to-end coverage of core flows` | ⬜ |
+| 9 | Тесты | 149 тестов: unit + end-to-end через реальный обработчик | `test: unit and end-to-end coverage of core flows` | ✅ |
 | 10 | Деплой | Dockerfile, compose, .env.example, скрипты | `build: docker compose deployment and backup scripts` | ⬜ |
 | 11 | Документация | README, ARCHITECTURE, API, DEPLOYMENT, BACKUP | `docs: installation, configuration, backup and restore guides` | ⬜ |
 
@@ -125,6 +125,16 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 открытие базы). Сокеты в песочнице разработки недоступны, поэтому порт не
 поднимается — транспорт заменён in-memory потоками, логика сервера остаётся
 боевой.
+
+Три файла добавлены на этапе 9: `test_feed_edges.py` (границы поиска: LIKE-ветка без
+FTS5, экранирование `%`/`_`, не-латиница, некорректные `limit`/`offset`, размер
+страницы из настроек, уникальность `?v=` у миниатюр), `test_upload_limits.py`
+(потолок размера в multipart и в raw-body, обрезанный/некорректный multipart,
+отсутствие «мусора» в `uploads/` после отказа) и `test_end_to_end.py` (полный
+проход загрузчик → лента → поиск → правка → группы/теги → статистика → удаление →
+перезапуск). Он нашёл два реальных дефекта: метки времени с точностью до секунды
+ломали сортировку «Recently edited» и кэш-ключ миниатюр, а статистика хранилища
+не учитывала незавершённые загрузки.
 
 `backend/tests/test_frontend_assets.py` проверяет контракты фронта без JS-раннера:
 оболочка и все её ассеты отдаются, ES-импорты разрешаются, каждый `getElementById`
