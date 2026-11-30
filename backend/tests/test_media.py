@@ -385,6 +385,210 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(containers.user_text_blocks(path)[0], ("workflow", json.dumps(self.GRAPH)))
 
 
+def editor_graph() -> dict:
+    """A minimal editor graph: a sampler, two text encoders, a loader.
+
+    ``links`` are the positional lists the graph format uses, and one encoder is
+    wired to a primitive while the other keeps its own widget, which is exactly
+    the case a reader has to tell apart.
+    """
+    return {
+        "nodes": [
+            {
+                "id": 1,
+                "type": "KSampler",
+                "inputs": [
+                    {"name": "positive", "type": "CONDITIONING", "link": 10},
+                    {"name": "negative", "type": "CONDITIONING", "link": 11},
+                ],
+                "widgets_values_named": {
+                    "seed": 7,
+                    "steps": 20,
+                    "cfg": 4.5,
+                    "sampler_name": "dpmpp_2m",
+                    "scheduler": "karras",
+                },
+            },
+            {
+                "id": 2,
+                "type": "CLIPTextEncode",
+                "title": "Positive",
+                "inputs": [{"name": "text", "type": "STRING", "link": 12}],
+                "widgets_values_named": {"text": "left over from an earlier run"},
+            },
+            {
+                "id": 3,
+                "type": "CLIPTextEncode",
+                "title": "Negative",
+                "inputs": [{"name": "text", "type": "STRING", "link": None}],
+                "widgets_values_named": {"text": "blurry, watermark"},
+            },
+            {"id": 4, "type": "PrimitiveStringMultiline", "widgets_values_named": {"value": "a red fox in the snow"}},
+            {"id": 5, "type": "CheckpointLoaderSimple", "widgets_values_named": {"ckpt_name": "sd_xl_base_1.0.safetensors"}},
+        ],
+        "links": [
+            [10, 2, 0, 1, 3, "CONDITIONING"],
+            [11, 3, 0, 1, 4, "CONDITIONING"],
+            [12, 4, 0, 2, 1, "STRING"],
+        ],
+    }
+
+
+def packaged_graph() -> dict:
+    """A sampler hidden inside a subgraph, text arriving through its pins."""
+    return {
+        "nodes": [
+            {
+                "id": 9,
+                "type": "generator-1",
+                "inputs": [],
+                "widgets_values_named": {
+                    "value": "a lighthouse at dawn",
+                    "text": "unused",
+                    "negative_text": "lowres",
+                    "unet_name": "flux/schnell.safetensors",
+                    "seed": 3,
+                    "steps": 4,
+                },
+            }
+        ],
+        "links": [],
+        "definitions": {
+            "subgraphs": [
+                {
+                    "id": "generator-1",
+                    "inputNode": {"id": -1},
+                    "nodes": [
+                        {
+                            "id": 1,
+                            "type": "KSampler",
+                            "inputs": [{"name": "positive", "link": 8}, {"name": "negative", "link": 9}],
+                        },
+                        {"id": 2, "type": "CLIPTextEncode", "inputs": [{"name": "text", "link": 20}]},
+                        {"id": 3, "type": "CLIPTextEncode", "inputs": [{"name": "text", "link": 43}]},
+                    ],
+                    "links": [
+                        {"id": 8, "origin_id": 2, "origin_slot": 0, "target_id": 1, "target_slot": 3},
+                        {"id": 9, "origin_id": 3, "origin_slot": 0, "target_id": 1, "target_slot": 4},
+                        {"id": 20, "origin_id": -1, "origin_slot": 0, "target_id": 2, "target_slot": 1},
+                        {"id": 43, "origin_id": -1, "origin_slot": 1, "target_id": 3, "target_slot": 1},
+                    ],
+                    "inputs": [
+                        {"name": "value", "label": "positive_prompt", "linkIds": [20]},
+                        {"name": "negative_text", "label": "negative_prompt", "linkIds": [43]},
+                        {"name": "unet_name", "label": "unet_model", "linkIds": []},
+                    ],
+                }
+            ]
+        },
+    }
+
+
+def custom_block() -> dict:
+    """What the custom save node in the workflow records about its own run."""
+    return {
+        "model": {"name": "krea2/turbo/krea2_turbo_bf16.safetensors", "lora": ["krea2/anal.safetensors | 0.5"]},
+        "sampler": {"mode": "single", "seed": 42, "steps": 8, "cfg": 1.0, "sampler_1": "er_sde", "sheduler_1": "simple"},
+        "text_encoder": {"positive": "the text the encoder really got", "negative": "bad anatomy"},
+        "llm": {"describer": {"instructions": "x" * 900, "response": "a young woman"}},
+    }
+
+
+class GenerationHintsTest(unittest.TestCase):
+    """Which metadata a material can be asked about its own generation."""
+
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.root = self.storage.root
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def _png(self, text: dict[str, str]) -> metadata.PromptHints:
+        path = self.root / "graph.png"
+        path.write_bytes(png_bytes(text=text))
+        return metadata.extract(path)
+
+    def test_the_editor_graph_finds_the_text_wired_to_the_sampler(self) -> None:
+        hints = self._png({"workflow": json.dumps(editor_graph())})
+        self.assertEqual(hints.prompt, "a red fox in the snow")
+        self.assertEqual(hints.negative_prompt, "blurry, watermark")
+        self.assertEqual(hints.model_name, "sd_xl_base_1.0.safetensors")
+        self.assertEqual(hints.seed, "7")
+        self.assertEqual(hints.steps, 20)
+        self.assertEqual(hints.cfg_scale, 4.5)
+        self.assertEqual(hints.sampler, "dpmpp_2m")
+        self.assertEqual(hints.extra["scheduler"], "karras")
+
+    def test_a_widget_left_behind_a_wired_input_is_not_reported(self) -> None:
+        hints = self._png({"workflow": json.dumps(editor_graph())})
+        self.assertNotIn("left over", hints.prompt)
+
+    def test_a_packaged_sampler_is_read_through_the_pins_of_its_instance(self) -> None:
+        hints = self._png({"workflow": json.dumps(packaged_graph())})
+        self.assertEqual(hints.prompt, "a lighthouse at dawn")
+        self.assertEqual(hints.negative_prompt, "lowres")
+        self.assertEqual(hints.model_name, "flux/schnell.safetensors")
+        self.assertEqual(hints.steps, 4)
+
+    def test_a_graph_without_a_prompt_yields_no_prompt(self) -> None:
+        graph = editor_graph()
+        graph["links"] = [[11, 3, 0, 1, 4, "CONDITIONING"]]
+        graph["nodes"][1]["inputs"] = [{"name": "text", "type": "STRING", "link": 99}]
+        hints = self._png({"workflow": json.dumps(graph)})
+        self.assertEqual(hints.prompt, "")
+        self.assertEqual(hints.negative_prompt, "blurry, watermark")
+
+    def test_a_video_answers_from_its_container_tags(self) -> None:
+        path = self.root / "run.mp4"
+        path.write_bytes(
+            fake_mp4(tags={"prompt": json.dumps({"1": {"class_type": "KSampler", "inputs": {
+                "positive": "a red fox in the snow",
+                "negative": "blurry",
+                "seed": 11,
+                "steps": 6,
+                "cfg": 2.0,
+                "sampler_name": "euler",
+                "unet_name": "flux/dev.safetensors",
+            }}})})
+        )
+        hints = metadata.extract(path)
+        self.assertEqual(hints.prompt, "a red fox in the snow")
+        self.assertEqual(hints.negative_prompt, "blurry")
+        self.assertEqual(hints.model_name, "flux/dev.safetensors")
+        self.assertEqual(hints.seed, "11")
+        self.assertEqual(hints.sampler, "euler")
+
+    def test_the_custom_block_fills_what_the_graph_leaves_out(self) -> None:
+        graph = editor_graph()
+        graph["links"] = []
+        graph["nodes"][0]["widgets_values_named"] = {}
+        graph["nodes"][1]["inputs"] = [{"name": "text", "type": "STRING", "link": 99}]
+        graph["nodes"][2]["inputs"] = [{"name": "text", "type": "STRING", "link": 98}]
+        hints = self._png({"workflow": json.dumps(graph), "comfy_metadata": json.dumps(custom_block())})
+        self.assertEqual(hints.prompt, "the text the encoder really got")
+        self.assertEqual(hints.negative_prompt, "bad anatomy")
+        # the loader is the one thing the stripped graph still states
+        self.assertEqual(hints.model_name, "sd_xl_base_1.0.safetensors")
+        self.assertEqual(hints.cfg_scale, 1.0)
+        self.assertEqual(hints.seed, "42")
+        self.assertEqual(hints.steps, 8)
+        self.assertEqual(hints.sampler, "er_sde")
+        self.assertEqual(hints.extra["lora"], ["krea2/anal.safetensors | 0.5"])
+        self.assertEqual(hints.extra["llm.describer.response"], "a young woman")
+        self.assertNotIn("llm.describer.instructions", hints.extra)
+
+    def test_the_graph_outranks_the_custom_block(self) -> None:
+        block = custom_block()
+        hints = self._png({"workflow": json.dumps(editor_graph()), "comfy_metadata": json.dumps(block)})
+        self.assertEqual(hints.prompt, "a red fox in the snow")
+
+    def test_a_name_that_is_not_a_file_is_not_a_model(self) -> None:
+        document = {"1": {"class_type": "Logger", "inputs": {"checkpoint_name": "LLM :: Response"}}}
+        hints = self._png({"prompt": json.dumps(document)})
+        self.assertEqual(hints.model_name, "")
+
+
 class MetadataTest(unittest.TestCase):
     def setUp(self) -> None:
         self.storage = TempStorage()

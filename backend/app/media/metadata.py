@@ -1,7 +1,10 @@
-"""Prompt extraction from image metadata (A1111 ``parameters``, ComfyUI JSON).
+"""Prompt extraction from the metadata a file carries.
 
-This is a convenience layer: extracted values are only used to pre-fill fields
-the user left empty, and the raw string is always kept in ``extra_parameters``.
+Three writers are understood: A1111 style ``parameters`` text, ComfyUI graphs
+(the API prompt and the editor graph, in an image chunk or in a video container),
+and the JSON block custom save nodes write for themselves. This is a convenience
+layer: extracted values only pre-fill fields the user left empty, and the raw
+text is always kept in ``extra_parameters``.
 """
 
 from __future__ import annotations
@@ -14,9 +17,29 @@ import zlib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import containers, graph
+
 log = logging.getLogger("promptdb.metadata")
 
 _MAX_TEXT = 64 * 1024
+#: prompts are stored in a column the API also caps at this length
+_MAX_PROMPT = 32_000
+#: a custom block keeps its own names, so values are stored under their path
+_CUSTOM_EXTRA = 30
+#: longer than this a value belongs to the workflow, not to a parameter list
+_CUSTOM_VALUE = 512
+
+_A1111_KEYS = ("parameters", "comment", "imagedescription", "xmp-dc:description")
+#: ComfyUI documents, the authoritative prompt form before the editor graph
+_GRAPH_KEYS = ("prompt", "workflow")
+#: what a custom save node says about its own run
+_CUSTOM_KEYS = ("comfy_metadata", "metadata")
+_CUSTOM_POSITIVE = ("positive", "positiveprompt", "prompt")
+_CUSTOM_NEGATIVE = ("negative", "negativeprompt")
+_CUSTOM_MODEL = ("model", "modelname", "name", "unetname", "ckptname", "checkpointname")
+_CUSTOM_SAMPLER = ("sampler", "samplename", "sampler1")
+_CUSTOM_CFG = ("cfg", "cfgscale")
+_CUSTOM_LORA = ("lora", "loras", "loranames")
 
 
 @dataclass
@@ -38,16 +61,38 @@ class PromptHints:
 
 
 def extract(path: Path) -> PromptHints:
+    """Generation hints of a material; a file that carries none yields nothing.
+
+    Sources are read in order of how much they can be trusted for the run that
+    produced the file, and each one only fills what is still empty. A custom save
+    node is last on purpose: it can name the text its own graph leaves implicit.
+    """
     hints = PromptHints()
-    for keyword, text in _read_text_blocks(path):
-        key = keyword.lower()
-        if key in ("parameters", "comment", "imagedescription", "xmp-dc:description"):
-            _merge_a1111(hints, text)
-        elif key in ("prompt", "workflow") and text.lstrip().startswith("{"):
-            _merge_comfyui(hints, text)
-        elif key == "negative_prompt":
-            hints.negative_prompt = hints.negative_prompt or text[:_MAX_TEXT]
+    blocks: dict[str, list[str]] = {}
+    for keyword, text in _all_blocks(path):
+        blocks.setdefault(keyword.lower(), []).append(text)
+
+    for key in _A1111_KEYS:
+        for raw in blocks.get(key, []):
+            _merge_a1111(hints, raw)
+    for key in _GRAPH_KEYS:
+        for raw in blocks.get(key, []):
+            if raw.lstrip().startswith("{"):
+                _merge_graph(hints, graph.facts(raw))
+    for key in _CUSTOM_KEYS:
+        for raw in blocks.get(key, []):
+            _merge_custom(hints, raw)
+    for raw in blocks.get("negative_prompt", []):
+        hints.negative_prompt = hints.negative_prompt or raw.strip()[:_MAX_PROMPT]
     return hints
+
+
+def _all_blocks(path: Path) -> list[tuple[str, str]]:
+    try:
+        return text_blocks(path) + containers.user_text_blocks(path)
+    except (OSError, ValueError) as exc:
+        log.info("metadata blocks of %s could not be read: %s", path.name, exc)
+        return []
 
 
 # --------------------------------------------------------------------- readers
@@ -222,30 +267,95 @@ def _split_parameters(line: str) -> list[str]:
     return merged
 
 
-def _merge_comfyui(hints: PromptHints, raw: str) -> None:
+def _merge_graph(hints: PromptHints, found: graph.GraphFacts) -> None:
+    if not found.any_fact():
+        return
+    hints.prompt = hints.prompt or found.prompt[:_MAX_PROMPT]
+    hints.negative_prompt = hints.negative_prompt or found.negative_prompt[:_MAX_PROMPT]
+    hints.model_name = hints.model_name or found.model_name[:120]
+    hints.seed = hints.seed or found.seed[:64]
+    hints.sampler = hints.sampler or found.sampler[:64]
+    hints.steps = hints.steps if hints.steps is not None else found.steps
+    hints.cfg_scale = hints.cfg_scale if hints.cfg_scale is not None else found.cfg_scale
+    hints.extra.setdefault("comfyui", True)
+    if found.scheduler:
+        hints.extra.setdefault("scheduler", found.scheduler[:64])
+    if found.loras:
+        hints.extra.setdefault("lora", found.loras[:_CUSTOM_EXTRA])
+
+
+def _merge_custom(hints: PromptHints, raw: str) -> None:
+    """The JSON block a custom save node writes about its own run.
+
+    Custom nodes describe a run in their own words, so the mapping follows key
+    names at any depth: ``text_encoder.positive`` becomes the prompt and
+    ``sampler.cfg`` the CFG scale, while everything else keeps its path and is
+    stored as an extra parameter.
+    """
     try:
-        payload = json.loads(raw)
+        document = json.loads(raw)
     except json.JSONDecodeError:
         return
-    if not isinstance(payload, dict):
+    if not isinstance(document, dict):
         return
-    texts: list[str] = []
-    models: list[str] = []
-    for node in payload.values():
-        if not isinstance(node, dict):
+
+    for path, value in _flatten(document):
+        key = _normalized(path.split(".")[-1])
+        where = _normalized(path)
+        if not key:
             continue
-        class_type = node.get("class_type")
-        inputs = node.get("inputs") or {}
-        if class_type == "CLIPTextEncode" and isinstance(inputs.get("text"), str):
-            texts.append(inputs["text"])
-        if class_type in ("CheckpointLoaderSimple", "CheckpointLoader") and isinstance(inputs.get("ckpt_name"), str):
-            models.append(inputs["ckpt_name"])
-    if texts:
-        longest = max(texts, key=len)
-        hints.prompt = hints.prompt or longest.strip()[:_MAX_TEXT]
-    if models:
-        hints.model_name = hints.model_name or models[0]
-    hints.extra["comfyui"] = True
+        if key in _CUSTOM_LORA and isinstance(value, list):
+            hints.extra.setdefault("lora", [str(item)[:120] for item in value[:_CUSTOM_EXTRA]])
+            continue
+        if isinstance(value, (dict, list)):
+            continue
+        if key in _CUSTOM_POSITIVE and "llm" not in where:
+            hints.prompt = hints.prompt or str(value).strip()[:_MAX_PROMPT]
+        elif key in _CUSTOM_NEGATIVE:
+            hints.negative_prompt = hints.negative_prompt or str(value).strip()[:_MAX_PROMPT]
+        elif where in _CUSTOM_MODEL:
+            hints.model_name = hints.model_name or str(value).strip()[:120]
+        elif key == "seed":
+            hints.seed = hints.seed or str(value).strip()[:64]
+        elif key == "steps":
+            hints.steps = hints.steps if hints.steps is not None else _to_int(str(value), hints.steps)
+        elif key in _CUSTOM_CFG:
+            hints.cfg_scale = hints.cfg_scale if hints.cfg_scale is not None else _to_float(str(value), hints.cfg_scale)
+        elif key in _CUSTOM_SAMPLER:
+            hints.sampler = hints.sampler or str(value).strip()[:64]
+        elif len(str(value)) <= _CUSTOM_VALUE:
+            hints.extra.setdefault(path, value)
+
+
+def _flatten(document: dict) -> list[tuple[str, object]]:
+    """Leaf values of a JSON object as ``(dotted.path, value)`` pairs."""
+    leaves: list[tuple[str, object]] = []
+
+    def walk(node: object, path: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                name = str(key).strip()
+                if not name:
+                    continue
+                walk(value, f"{path}.{name}" if path else name)
+            return
+        if isinstance(node, (list, tuple)):
+            scalars = [item for item in node if not isinstance(item, (dict, list))]
+            if scalars:
+                leaves.append((path, node))
+            for index, item in enumerate(node):
+                if isinstance(item, dict):
+                    walk(item, f"{path}[{index}]")
+            return
+        if path and isinstance(node, (str, int, float, bool)) and str(node).strip():
+            leaves.append((path, node))
+
+    walk(document, "")
+    return leaves
+
+
+def _normalized(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
 def _to_int(value: str, fallback: int | None) -> int | None:

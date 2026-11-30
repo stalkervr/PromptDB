@@ -87,9 +87,13 @@ curl -u admin:secret -H 'X-Requested-With: fetch' \
  "original_name": "image.png",
  "metadata_hints": {"prompt": "a red fox in the snow", "negative_prompt": "blurry",
                     "model_name": "dreamlike-xl", "seed": "41526899484532",
-                    "sampler": "DPM++ 2M Karras", "steps": 28, "cfg_scale": 7.5,
-                    "extra_parameters": {}}}
+                    "sampler": "DPM++ 2M Karras", "steps": 28, "cfg_scale": 7.5}}
 ```
+
+`metadata_hints` — то, что файл рассказывает о своём запуске: текст A1111, граф
+ComfyUI (PNG-чанки или теги контейнера видео) и JSON-блок кастомной ноды
+сохранения. Прочитанное применяется к пустым полям при создании элемента и не
+перезаписывает то, что передано явно; `scheduler` и LoRA уезжают в `extra_parameters`.
 
 Формат определяется по магическим байтам, расширение и заявленный MIME только
 подтверждают выбор; неподписанный под расширение файл — `415`. Вместо multipart
