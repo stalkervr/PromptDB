@@ -119,6 +119,10 @@ function applyRoute(route) {
     openFeed({ scope: "group", id: route.id }, `group:${route.id}`);
     return;
   }
+  if (route.name === "ungrouped") {
+    openFeed({ scope: "ungrouped", id: null }, "ungrouped");
+    return;
+  }
   if (route.name === "tag") {
     openFeed({ scope: "tag", id: route.id }, `tag:${route.id}`);
     return;
@@ -150,7 +154,7 @@ function openPanel() {
 }
 
 function documentTitle(route) {
-  const labels = { home: "Library", favorites: "Favorites", groups: "Groups", tags: "Tags", item: "Material" };
+  const labels = { home: "Library", favorites: "Favorites", groups: "Groups", ungrouped: "No group", tags: "Tags", item: "Material" };
   const label = labels[route.name];
   return label ? `${label} · PromptDB` : "PromptDB — AI prompt library";
 }
@@ -176,6 +180,11 @@ async function renderScopeBar(scope, id) {
     parts.push(labelled("heart", "Favorites"));
     const stats = state.stats;
     if (stats) parts.push(muted(`${stats.favorites} saved`));
+  } else if (scope === "ungrouped") {
+    parts.push(labelled("archive", "No group"));
+    const stats = state.stats;
+    if (stats) parts.push(muted(`${stats.ungrouped} without a group`));
+    parts.push(link("All groups", "#/groups"));
   } else if (scope === "group" || scope === "tag") {
     try {
       const info = await panels.scopeInfo(scope, id);

@@ -118,6 +118,11 @@ function requestParams() {
     // Favorites is a place of its own: it is not limited to the home groups.
     params.set("home", "all");
   }
+  if (context.scope === "ungrouped") {
+    // The way back to materials that were never put into a group: they are on no
+    // group page, and the curated home page cannot show them either.
+    params.set("no_group", "1");
+  }
   params.set("limit", String(pageSize()));
   params.set("offset", String(offset));
   return params;
@@ -401,7 +406,12 @@ function renderStatus(kind, message = "") {
     return;
   }
   if (finished && entries.size) {
-    const where = context.scope === "all" && homeCuration() ? " from the groups shown here" : " in this view";
+    const where =
+      context.scope === "ungrouped"
+        ? " without a group"
+        : context.scope === "all" && homeCuration()
+          ? " from the groups shown here"
+          : " in this view";
     statusEl.append(el("span", { text: `${total} material${total === 1 ? "" : "s"}${where}` }));
   }
 }
@@ -424,6 +434,8 @@ function emptyState() {
         ? { title: "This group is empty", text: "Open a material and add it to this group." }
         : scope === "tag"
           ? { title: "No materials with this tag", text: "Add the tag to a material from its viewer." }
+          : scope === "ungrouped"
+          ? { title: "Nothing is without a group", text: "Every material belongs to at least one group. Something you never grouped shows up here." }
           : curated
           ? {
               title: "Home shows the groups you pick",
@@ -438,11 +450,13 @@ function emptyState() {
     actions.append(el("button", { class: "button", type: "button", onclick: () => emit(EVENTS.requestReload, { clearFilters: true }) }, "Clear filters"));
   } else if (curated) {
     actions.append(el("button", { class: "button primary", type: "button", onclick: () => navigate("/settings") }, [icon("settings", "small"), "Choose groups"]));
+  } else if (scope === "ungrouped") {
+    actions.append(el("button", { class: "button", type: "button", onclick: () => navigate("/groups") }, "Back to groups"));
   } else if (scope === "all") {
     actions.append(el("button", { class: "button primary", type: "button", onclick: () => emit(EVENTS.requestAdd) }, [icon("plus", "small"), "Add material"]));
   }
   return el("div", { class: "empty" }, [
-    el("div", { class: "empty-art" }, icon(scope === "favorites" ? "heart" : "image")),
+    el("div", { class: "empty-art" }, icon(scope === "favorites" ? "heart" : scope === "ungrouped" ? "archive" : "image")),
     el("h2", { text: copy.title }),
     el("p", { text: copy.text }),
     actions,

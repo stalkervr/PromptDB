@@ -23,7 +23,8 @@ Self-hosted библиотека AI-промптов и медиа: Pinterest-п
 - На главной видны только те группы, которые отмечены в настройках. `Persons`,
   `Environment` и `Style` созданы сразу и включены, остальные группы — скрыты,
   пока не отметите их сами. Ничего не отмечено — главная пустая; при этом вся
-  библиотека остаётся на странице групп, а избранное работает отдельно.
+  библиотека остаётся на странице групп, а избранное работает отдельно. Материалы
+  без группы видны в плитке «No group» на странице групп — иначе их не найти нигде.
 
 ## Быстрый старт (Docker)
 
@@ -124,7 +125,7 @@ compose, а `PROMPTDB_BACKUP_KEEP` — к `scripts/backup.sh`. `PROMPTDB_BACKUP_
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
 make run        # запуск на хосте без Docker (python start.py serve)
-make test       # 313 тестов backend (unittest)
+make test       # 322 теста backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups

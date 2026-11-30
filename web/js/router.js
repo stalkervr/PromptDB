@@ -3,6 +3,7 @@ const ROUTES = [
   { name: "favorites", pattern: /^\/favorites\/?$/ },
   { name: "groups", pattern: /^\/groups\/?$/ },
   { name: "group", pattern: /^\/groups\/(\d+)\/?$/ },
+  { name: "ungrouped", pattern: /^\/groups\/none\/?$/ },
   { name: "tags", pattern: /^\/tags\/?$/ },
   { name: "tag", pattern: /^\/tags\/(\d+)\/?$/ },
   { name: "settings", pattern: /^\/settings\/?$/ },

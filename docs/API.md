@@ -49,7 +49,7 @@
 | `GET /api/session` | `{authenticated, auth_enabled, username}` — публичный |
 | `POST /api/login` | `{username, password}` → `{authenticated, username, cookie: true}` + `Set-Cookie`. Требует Basic-учётные данные в заголовке: эндпоинт меняет Basic на cookie-сессию |
 | `POST /api/logout` | сбрасывает cookie |
-| `GET /api/stats` | счётчики и объём хранилища |
+| `GET /api/stats` | счётчики (в том числе `ungrouped` — материалы без группы) и объём хранилища |
 | `GET /api/settings` | эффективные настройки, в том числе `home_group_ids` |
 | `PUT /api/settings` | меняет `thumbnail_max_edge` (64–2048), `items_per_page` (1–500) и `home_group_ids` (список id групп, видимых на главной; `[]` — главная пустая) |
 | `GET /api/backups` | каталог копий, настройки хранения, когда следующая автоматическая |
@@ -69,7 +69,7 @@
 
 ```json
 {"items": 1284, "images": 1200, "videos": 84, "favorites": 61, "with_prompt": 1198,
- "groups": 12, "tags": 340,
+ "groups": 12, "tags": 340, "ungrouped": 7,
  "storage": {"total_bytes": 4123456789,
              "kinds": {"originals": {"files": 1284, "bytes": 3900000000},
                        "thumbs": {"files": 1284, "bytes": 120000000},
@@ -169,6 +169,7 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 | `type` | `image` \| `video` \| `all` |
 | `favorite` | `1` — только избранное |
 | `group`, `tag` | id; повторяется несколько раз |
+| `no_group` | `1` — только материалы, не входящие ни в одну группу (страница «No group») |
 | `group_match`, `tag_match` | `any` (по умолчанию) \| `all` |
 | `home` | `all` — не ограничивать ленту группами главной страницы (по умолчанию лента ограничена) |
 | `model` | точное имя модели без учёта регистра |
@@ -180,10 +181,14 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 `home_only` — `true`, если лента ограничена группами главной страницы.
 
 Главная страница курируется: без `home=all` и без явного `?group=` /
-`/api/groups/{id}/items` видны только материалы отмеченных в настройках групп
-(`groups.show_on_home`). Отмечено ноль групп — лента пустая. Поиск, фильтр по
-типу и избранное сужают уже этот набор; избранное во фронтенде открывается с
-`home=all`.
+`/api/groups/{id}/items` / `?no_group=1` видны только материалы отмеченных в
+настройках групп (`groups.show_on_home`). Отмечено ноль групп — лента пустая.
+Поиск, фильтр по типу и избранное сужают уже этот набор; избранное во фронтенде
+открывается с `home=all`.
+
+`?no_group=1` — список материалов без группы. Курирование его не ограничивает (по
+определению таких материалов нет ни в одной группе), а остальные фильтры работают
+как обычно. На уровне SQL это `NOT EXISTS` по `media_groups`.
 
 Элемент ленты:
 

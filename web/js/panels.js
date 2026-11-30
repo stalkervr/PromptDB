@@ -58,18 +58,26 @@ export function showGroups() {
     try {
       const params = new URLSearchParams({ limit: "500", sort: groupQuery.sort });
       if (groupQuery.q) params.set("q", groupQuery.q);
-      const payload = await api.groups(params.toString());
+      const [payload, stats] = await Promise.all([api.groups(params.toString()), api.stats()]);
       clear(body);
-      if (!payload.groups.length) {
-        body.append(
-          groupQuery.q
-            ? empty("search", "No group matches", `No group contains “${groupQuery.q}”.`)
-            : empty("groups", "No groups yet", "Create a group when you want to keep a set of materials together.")
-        );
+      if (!payload.groups.length && groupQuery.q) {
+        body.append(empty("search", "No group matches", `No group contains “${groupQuery.q}”.`));
         return;
       }
       body.append(count(payload.total, "group"));
+      if (!payload.groups.length) {
+        body.append(
+          empty(
+            "groups",
+            "No groups yet",
+            "Create a group when you want to keep a set of materials together — until then every material waits under “No group”."
+          )
+        );
+      }
+      // "No group" comes first: a material without a group is on no group page,
+      // so this tile is the only way back to it.
       const grid = el("div", { class: "panel-grid" });
+      if (!groupQuery.q) grid.append(ungroupedTile(stats.ungrouped));
       for (const group of payload.groups) grid.append(groupTile(group));
       body.append(grid);
     } catch (error) {
@@ -78,6 +86,32 @@ export function showGroups() {
   }
 
   load();
+}
+
+function ungroupedTile(materials) {
+  const open = () => navigate("/groups/none");
+  const cover = el(
+    "div",
+    { class: "tile-cover", role: "link", tabindex: "0", "aria-label": "Open materials without a group" },
+    el("div", { class: "tile-cover-empty" }, icon("archive"))
+  );
+  cover.addEventListener("click", open);
+  cover.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      open();
+    }
+  });
+
+  return el("div", { class: "tile" }, [
+    cover,
+    el("div", { class: "tile-body" }, [
+      el("div", { class: "tile-title", text: "No group" }),
+      el("div", { class: "tile-muted", text: `${materials} material${materials === 1 ? "" : "s"}` }),
+      el("div", { class: "tile-muted", text: "Materials that belong to no group. Open a card and pick a group to file it." }),
+      el("div", { class: "tile-actions" }, [el("button", { class: "button small", type: "button", onclick: open }, "Open")]),
+    ]),
+  ]);
 }
 
 function groupTile(group) {

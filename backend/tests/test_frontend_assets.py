@@ -509,6 +509,29 @@ class ModuleContractTests(unittest.TestCase):
         endpoint = (Path(__file__).resolve().parents[1] / "app" / "api" / "system.py").read_text(encoding="utf-8")
         self.assertIn("home_group_ids", endpoint)
 
+    def test_materials_without_a_group_stay_reachable(self) -> None:
+        # The home page is curated by group and the Groups page lists groups, so a
+        # material that was never filed would be invisible: it gets a tile, a route
+        # and a feed filter of its own.
+        self.assertIn(r'{ name: "ungrouped", pattern: /^\/groups\/none\/?$/ }', self.modules()["router.js"])
+
+        panels = self.modules()["panels.js"]
+        self.assertIn("function ungroupedTile(materials)", panels)
+        self.assertIn('navigate("/groups/none")', panels)
+        self.assertIn("ungroupedTile(stats.ungrouped)", panels)
+
+        feed = self.modules()["feed.js"]
+        self.assertIn('params.set("no_group", "1")', feed)
+        self.assertIn('scope === "ungrouped"', feed)
+
+        main = self.modules()["main.js"]
+        self.assertIn('openFeed({ scope: "ungrouped", id: null }, "ungrouped")', main)
+
+        endpoint = (Path(__file__).resolve().parents[1] / "app" / "api" / "items.py").read_text(encoding="utf-8")
+        self.assertIn('request.query("no_group")', endpoint)
+        system = (Path(__file__).resolve().parents[1] / "app" / "api" / "system.py").read_text(encoding="utf-8")
+        self.assertIn('"ungrouped":', system)
+
     def test_upload_form_keeps_only_the_core_fields_up_front(self) -> None:
         # The form is meant to ask for two prompts and a group; the remaining
         # inputs live in a collapsed block so a quick drop stays a two-field job.
