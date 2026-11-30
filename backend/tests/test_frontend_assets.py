@@ -301,7 +301,7 @@ class ModuleContractTests(unittest.TestCase):
     def test_the_chrome_is_grey_in_light_and_dark_in_dark(self) -> None:
         # The menu rail, top panel, footer and right strip share one tone, so
         # both themes have to define the whole rail palette: light grey over a
-        # lighter feed panel, near black in the dark theme (left untouched).
+        # lighter feed panel, near black in the dark theme.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         light = css[css.index(':root,\n:root[data-theme="light"] {') : css.index(':root[data-theme="dark"] {')]
         dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
@@ -329,14 +329,23 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("--rail-scheme: dark;", dark)
 
         # The frame has no border lines, so its edge only reads as a tone step:
-        # in the light theme the chrome stays a clear step below the feed panel.
-        panel = self._luminance(light, "--bg")
-        ground = self._luminance(light, "--rail-bg")
-        self.assertLess(ground, panel, "the light frame must sit below the feed panel")
+        # both themes have to keep a visible step between the chrome and the feed
+        # panel, otherwise the rounded inset edge of .main disappears into the menu.
+        for name, block in (("light", light), ("dark", dark)):
+            panel = self._luminance(block, "--bg")
+            ground = self._luminance(block, "--rail-bg")
+            self.assertLess(ground, panel, f"the {name} frame must sit below the feed panel")
+            self.assertGreaterEqual(
+                (panel + 0.05) / (ground + 0.05),
+                1.1,
+                f"the {name} frame needs a tone step against the feed panel",
+            )
+
+        rail_ground = self._luminance(light, "--rail-bg")
         for name in ("--rail-field", "--rail-brand"):
             value = self._token(light, name)
             self.assertTrue(value.startswith("#"), f"{name} must be a flat colour in the light theme")
-            self.assertGreater(self._luminance(light, name), ground, f"{name} must read as raised on the frame")
+            self.assertGreater(self._luminance(light, name), rail_ground, f"{name} must read as raised on the frame")
 
         # A dropdown in the frame has to follow the theme instead of forcing a
         # dark popup onto a grey panel.

@@ -93,7 +93,10 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #14161a;
+  /* One step lighter than the old #14161a: against the near black chrome the feed
+     panel had a 1.09 tone ratio and the rounded inset edge disappeared, so the
+     frame is now a clear step below it (1.19) instead of a border line. */
+  --bg: #1c2027;
   --bg-elevated: #1a1d22;
   --surface: #21252b;
   --surface-muted: #2b3037;
@@ -110,8 +113,8 @@
   --overlay: rgba(8, 9, 11, 0.68);
   --scrim: rgba(5, 7, 10, 0.74);
   --skeleton: linear-gradient(100deg, #23272e 25%, #2c3138 45%, #23272e 65%);
-  /* The frame carries no seam lines, so in the dark theme it has to be a shade
-     darker than the feed panel for the inset edge to read at all. */
+  /* The frame carries no seam lines, so in the dark theme it has to stay a clear
+     shade below the feed panel for the inset edge to read at all. */
   --rail-bg: #0b0d10;
   --rail-border: rgba(255, 255, 255, 0.08);
   --rail-fg: #97a0ad;
