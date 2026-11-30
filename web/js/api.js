@@ -113,6 +113,9 @@ export const api = {
   deleteBackup: (name) => request("DELETE", `/api/backups/${encodeURIComponent(name)}`),
   backupDownloadUrl: (name) => `/api/backups/${encodeURIComponent(name)}/download`,
 
+  // A purge names only the listings it covers; the server picks the materials.
+  clearLibrary: (values) => request("POST", "/api/library/clear", { body: values }),
+
   items: (params) => request("GET", `/api/items?${params}`),
   item: (id) => request("GET", `/api/items/${id}`),
   createItem: (body) => request("POST", "/api/items", { body }),

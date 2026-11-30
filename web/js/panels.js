@@ -464,7 +464,7 @@ export async function showSettings() {
   const appearanceCard = appearanceControls();
   const serverCard = el("div", { class: "card-block" }, [el("h3", { text: "Server" }), el("div", { class: "kv" }, [el("span", { class: "tile-muted", text: "Loading…" })])]);
 
-  body.append(el("div", { class: "settings-grid" }, [libraryCard, homeCard, storageCard, appearanceCard, serverCard, backupsCard()]));
+  body.append(el("div", { class: "settings-grid" }, [libraryCard, homeCard, storageCard, appearanceCard, serverCard, backupsCard(), clearCard()]));
 
   try {
     if (!state.settings) await loadSettings();
@@ -832,14 +832,145 @@ function removeDialog(card, archive) {
   });
 }
 
-function ask({ titleId, title, lines, actionLabel, actionIcon, onConfirm }) {
+// ------------------------------------------------------------------- clear library
+function plural(count, noun) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function clearCard() {
+  const card = el("div", { class: "card-block wide" }, [el("h3", { text: "Clear library" }), el("div", { class: "spinner" })]);
+  loadClear(card);
+  return card;
+}
+
+function loadClear(card) {
+  Promise.all([api.groups("limit=500&sort=name"), api.stats()])
+    .then(([payload, stats]) => renderClear(card, payload.groups, stats))
+    .catch((error) => {
+      clear(card);
+      card.append(el("h3", { text: "Clear library" }), el("p", { class: "field-error", text: error.message }));
+    });
+}
+
+function renderClear(card, groups, stats) {
+  clear(card);
+
+  const rows = [];
+  const list = el("div", { class: "home-list" });
+  const addRow = (name, total, ids) => {
+    const box = el("input", { type: "checkbox" });
+    rows.push({ box, name, total, ids });
+    box.addEventListener("change", refreshNote);
+    list.append(
+      el("label", { class: "home-row" }, [
+        box,
+        el("span", { class: "home-name", text: name }),
+        el("span", { class: "home-count tile-muted", text: plural(total, "material") }),
+      ])
+    );
+  };
+  for (const group of groups) addRow(group.name, group.item_count, [String(group.id)]);
+  addRow("No group", stats.ungrouped, ["none"]);
+
+  const copyFirst = el("input", { type: "checkbox" });
+  copyFirst.checked = true;
+
+  const note = el("span", { class: "hint" });
+  const chosen = () => rows.filter((row) => row.box.checked);
+  const clearSelected = el("button", { class: "button danger", type: "button" }, [icon("trash", "small"), "Clear the selection"]);
+  const clearEverything = el("button", { class: "button danger ghost", type: "button" }, [icon("trash", "small"), "Clear everything"]);
+
+  function refreshNote() {
+    const picked = chosen();
+    const total = picked.reduce((sum, row) => sum + row.total, 0);
+    note.textContent = picked.length
+      ? `${plural(picked.length, "group")} selected · up to ${plural(total, "material")}`
+      : "Tick a group, or \u201cNo group\u201d for the materials that never got one.";
+    clearSelected.disabled = !picked.length;
+  }
+  refreshNote();
+
+  const scopeLines = (names) => [
+    `${names.join(", ")} — the materials of these listings will be removed from the library, together with their original files, thumbnails and previews.`,
+    "The groups and tags themselves stay, so the structure you built survives.",
+    copyFirst.checked
+      ? "A safety copy of the whole library is written first: restore it from the Backups card below if you change your mind."
+      : "No safety copy will be written, and this cannot be undone.",
+  ];
+
+  clearSelected.addEventListener("click", () => {
+    const picked = chosen();
+    if (!picked.length) return;
+    ask({
+      titleId: "clear-selected-title",
+      title: "Clear the selected materials?",
+      lines: scopeLines(picked.map((row) => `\u201c${row.name}\u201d`)),
+      actionLabel: "Remove them",
+      actionIcon: "trash",
+      onConfirm: async () => runClear(card, { group_ids: picked.flatMap((row) => row.ids), backup: copyFirst.checked }),
+    });
+  });
+
+  clearEverything.addEventListener("click", () => {
+    ask({
+      titleId: "clear-all-title",
+      title: "Empty the whole library?",
+      lines: [
+        "Every material, its original file, its thumbnails and its previews are removed. Nothing is left in the feed.",
+        "Groups and tags stay; only what is inside them goes away.",
+        copyFirst.checked
+          ? "A safety copy of the whole library is written first: restore it from the Backups card below if you change your mind."
+          : "No safety copy will be written, and this cannot be undone.",
+      ],
+      actionLabel: "Empty the library",
+      actionIcon: "trash",
+      confirmWord: "clear",
+      onConfirm: async () => runClear(card, { all: true, backup: copyFirst.checked }),
+    });
+  });
+
+  card.append(
+    el("h3", { text: "Clear library" }),
+    el("p", {
+      class: "hint",
+      text: "Removes materials and the files they were stored with. Clearing a group also removes materials that belong to another group as well.",
+    }),
+    list,
+    el("label", { class: "check" }, [copyFirst, el("span", { text: "Write a safety copy first" })]),
+    note,
+    el("div", { class: "modal-actions" }, [clearEverything, clearSelected])
+  );
+}
+
+async function runClear(card, body) {
+  const result = await api.clearLibrary(body);
+  notify.success(result.backup ? `${plural(result.removed, "material")} removed · safety copy ${result.backup}` : `${plural(result.removed, "material")} removed`);
+  emit(EVENTS.dataChanged, { reason: "clear" });
+  emit(EVENTS.requestReload, { reason: "clear" });
+  loadClear(card);
+}
+
+function ask({ titleId, title, lines, actionLabel, actionIcon, confirmWord = null, onConfirm }) {
   const action = el("button", { class: "button danger", type: "button" }, [icon(actionIcon, "small"), actionLabel]);
+  const body = lines.map((text) => el("p", { text }));
+  let unlock = null;
+  if (confirmWord) {
+    // A wipe of the whole library deserves more than one click: the button stays
+    // dead until the word is typed.
+    unlock = el("input", { type: "text", autocomplete: "off", spellcheck: "false", placeholder: confirmWord, "aria-label": `Type ${confirmWord} to confirm` });
+    action.disabled = true;
+    unlock.addEventListener("input", () => {
+      action.disabled = unlock.value.trim().toLowerCase() !== confirmWord;
+    });
+    body.push(el("div", { class: "field" }, [el("label", { text: `Type \u201c${confirmWord}\u201d to confirm` }), unlock]));
+  }
   const node = el("div", { class: "modal confirm" }, [
     el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: title })]),
-    el("div", { class: "modal-body" }, lines.map((text) => el("p", { text }))),
+    el("div", { class: "modal-body" }, body),
     el("div", { class: "modal-actions" }, [el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Cancel"), action]),
   ]);
   const closeThis = openModal(node, { labelledBy: titleId });
+  if (unlock) requestAnimationFrame(() => unlock.focus());
   action.addEventListener("click", async () => {
     action.disabled = true;
     try {

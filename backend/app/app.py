@@ -7,6 +7,7 @@ import threading
 from .api import backups as backups_api
 from .api import items as items_api
 from .api import groups as groups_api
+from .api import library as library_api
 from .api import tags as tags_api
 from .api import system as system_api
 from .api import uploads as uploads_api
@@ -48,6 +49,7 @@ class Application:
         uploads_api.register(self)
         items_api.register(self)
         groups_api.register(self)
+        library_api.register(self)
         tags_api.register(self)
 
     def setting_int(self, key: str, fallback: int) -> int:

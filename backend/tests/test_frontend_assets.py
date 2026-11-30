@@ -569,6 +569,28 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIsNotNone(hint, "the form must explain that parameters stay per file")
         self.assertIn("each file's own parameters", hint.group(1))
 
+    def test_the_settings_page_can_clear_the_library(self) -> None:
+        # A purge is the one mutation that can empty everything, so the client and
+        # the server must agree on the shape of the request, and a full wipe has to
+        # be typed rather than merely clicked.
+        api = self.modules()["api.js"]
+        self.assertIn('clearLibrary: (values) => request("POST", "/api/library/clear", { body: values })', api)
+
+        panels = self.modules()["panels.js"]
+        self.assertIn("function clearCard()", panels)
+        self.assertIn("serverCard, backupsCard(), clearCard()", panels)
+        self.assertIn('addRow("No group", stats.ungrouped, ["none"])', panels)
+        self.assertIn("{ group_ids: picked.flatMap((row) => row.ids), backup: copyFirst.checked }", panels)
+        self.assertIn("{ all: true, backup: copyFirst.checked }", panels)
+        self.assertIn('confirmWord: "clear"', panels)
+        self.assertIn("action.disabled = unlock.value.trim().toLowerCase() !== confirmWord;", panels)
+
+        endpoint = (Path(__file__).resolve().parents[1] / "app" / "api" / "library.py").read_text(encoding="utf-8")
+        self.assertIn('app.router.add("POST", "/api/library/clear", clear_library)', endpoint)
+        self.assertIn('"none"', endpoint)
+        app = (Path(__file__).resolve().parents[1] / "app" / "app.py").read_text(encoding="utf-8")
+        self.assertIn("library_api.register(self)", app)
+
     def test_the_dialog_content_is_an_inset_card(self) -> None:
         # A frame drawn as an inset shadow leaves the content corners square, and a
         # title row painted over that frame shows a stripe of the card colour where
