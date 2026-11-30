@@ -183,6 +183,37 @@ class ModuleContractTests(unittest.TestCase):
         foot = html[html.index('id="nav-foot"') : html.index("</aside>")]
         self.assertIn('href="#/settings"', foot)
 
+    def test_the_menu_is_a_dark_icon_rail(self) -> None:
+        # The reference shots show a near-black rail of icon tiles with one
+        # ivory tile for the open view. Labels leave the layout, never the
+        # markup, and a narrow screen swaps the rail for a labelled drawer.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--rail-bg: #101317;", css)
+        self.assertIn("--sidebar-width: 78px;", css)
+
+        rail = css[css.index(".sidebar {") : css.index(".brand {")]
+        self.assertIn("background: var(--rail-bg);", rail)
+        self.assertIn("align-items: center;", rail)
+
+        item = css[css.index(".nav-item {\n") : css.index(".nav-item .icon")]
+        self.assertIn("width: var(--rail-tile);", item)
+        self.assertIn("height: var(--rail-tile);", item)
+        self.assertIn("border-radius: var(--rail-radius);", item)
+        self.assertIn("color: var(--rail-fg);", item)
+        self.assertIn(".nav-item.is-active { background: var(--rail-brand); color: var(--rail-brand-fg); }", css)
+
+        hidden = css[css.index(".brand-name,") : css.index(".nav { display: flex")]
+        self.assertIn("clip-path: inset(50%);", hidden)
+        self.assertIn(".nav-item span", hidden)
+
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<a class="nav-item" href="#/" title="Home">', html)
+        self.assertIn('title="Settings"', html)
+
+        mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
+        self.assertIn("width: 246px;", mobile)
+        self.assertIn("clip-path: none;", mobile)
+
         source = self.modules()["main.js"]
         self.assertIn('els.sidebar.querySelectorAll(".nav-item")', source)
         self.assertIn("els.sidebar.querySelector(`[href=", source)

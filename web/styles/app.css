@@ -6,8 +6,19 @@
 *::after { box-sizing: border-box; }
 
 :root {
-  --sidebar-width: 232px;
+  --sidebar-width: 78px;
   --topbar-height: 58px;
+  /* The menu rail is a dark strip in both themes: near-black ground, muted
+     icons and a single ivory tile for whatever view is open. */
+  --rail-bg: #101317;
+  --rail-border: rgba(255, 255, 255, 0.08);
+  --rail-fg: #97a0ad;
+  --rail-fg-active: #f2f4f7;
+  --rail-hover: rgba(255, 255, 255, 0.09);
+  --rail-brand: #f7f5ef;
+  --rail-brand-fg: #171a1f;
+  --rail-tile: 46px;
+  --rail-radius: 15px;
   --footer-height: 40px;
   --gap: 14px;
   --radius: 14px;
@@ -131,16 +142,20 @@ a:hover { text-decoration: underline; }
   outline-offset: 2px;
 }
 
-/* ------------------------------------------------------------------ sidebar */
+/* ------------------------------------------------------------------ sidebar
+   A dark icon rail: every entry is a rounded tile, the open view gets the ivory
+   tile and the brand becomes an ivory plaque. Labels stay in the markup for
+   assistive tech and come back in the wide drawer on narrow screens. */
 .sidebar {
   grid-area: sidebar;
   grid-row: 1 / 4;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 18px 14px;
-  background: var(--bg-elevated);
-  border-right: 1px solid var(--border);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0 16px;
+  background: var(--rail-bg);
+  border-right: 1px solid var(--rail-border);
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -148,35 +163,61 @@ a:hover { text-decoration: underline; }
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  font-size: 1.1rem;
+  display: grid;
+  place-items: center;
+  width: var(--rail-tile);
+  height: var(--rail-tile);
+  border-radius: var(--rail-radius);
+  background: var(--rail-brand);
 }
 .brand:hover { text-decoration: none; }
 .brand-mark {
-  width: 26px; height: 26px;
-  border-radius: 8px;
+  width: 18px; height: 18px;
+  border-radius: 6px;
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, var(--danger)));
-  box-shadow: var(--shadow);
 }
 
-.nav { display: flex; flex-direction: column; gap: 2px; }
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-weight: 520;
+/* Hidden, not removed: the text is still the accessible name of each tile. */
+.brand-name,
+.nav-item span {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.nav-item:hover { background: var(--surface-muted); color: var(--text); text-decoration: none; }
-.nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
-.nav-item .count { margin-left: auto; font-size: 0.8rem; color: var(--text-muted); }
+
+.nav { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.nav-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--rail-tile);
+  height: var(--rail-tile);
+  border-radius: var(--rail-radius);
+  color: var(--rail-fg);
+}
+.nav-item .icon { width: 21px; height: 21px; }
+.nav-item:hover { background: var(--rail-hover); color: var(--rail-fg-active); text-decoration: none; }
+.nav-item.is-active { background: var(--rail-brand); color: var(--rail-brand-fg); }
+.nav-item .count {
+  position: absolute;
+  top: 3px; right: 2px;
+  min-width: 17px;
+  padding: 0 4px;
+  border: 1px solid var(--rail-bg);
+  border-radius: 999px;
+  background: var(--rail-brand);
+  color: var(--rail-brand-fg);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* The badge sits on an ivory tile when the view is open, so it flips to the
+   rail colour instead of disappearing into the highlight. */
+.nav-item.is-active .count { background: var(--rail-bg); color: var(--rail-fg-active); border-color: var(--rail-brand); }
 
 /* Settings is not one of the library views, so it leaves the primary list and
    stays at the bottom of the panel, where the panel itself does not grow. */
@@ -1005,11 +1046,50 @@ body.modal-open .main { overflow: hidden; }
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;
-    width: 260px;
+    width: 246px;
+    align-items: stretch;
+    gap: 16px;
+    padding: 16px 12px;
     transform: translateX(-102%);
     transition: transform 180ms ease;
     box-shadow: var(--shadow-strong);
   }
+  /* A drawer has room for words again, so the labels come back and the tiles
+     stretch into rows. */
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: auto;
+    height: auto;
+    border-radius: 0;
+    background: none;
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: -0.02em;
+  }
+  .brand-mark { width: 26px; height: 26px; border-radius: 8px; }
+  .brand-name,
+  .nav-item span {
+    position: static;
+    width: auto; height: auto;
+    margin: 0; padding: 0;
+    overflow: visible;
+    clip-path: none;
+    color: var(--rail-fg-active);
+  }
+  .nav { align-items: stretch; gap: 2px; }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: auto;
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+  }
+  .nav-item .icon { width: 19px; height: 19px; }
+  .nav-item .count { position: static; min-width: 0; border: 0; margin-left: auto; font-size: 0.8rem; line-height: normal; }
   body.nav-open .sidebar { transform: none; }
   body.nav-open::after {
     content: "";
