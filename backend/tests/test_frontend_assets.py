@@ -410,19 +410,28 @@ class ModuleContractTests(unittest.TestCase):
         # the button row now carry the chrome colour, so the frame band reads as
         # one wall with a topbar and a footer, exactly like the page shell.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
-        at = css.index(".modal > .modal-head:first-child,\n.modal > .modal-actions:last-child {")
+        at = css.index(
+            ".modal > .modal-head:first-child,\n"
+            ".modal > .modal-actions:last-child,\n"
+            ".login > h2:first-child {"
+        )
         band = css[at : css.index("}", at)]
         self.assertIn("margin-inline: calc(-1 * var(--modal-pad));", band)
         self.assertIn("background: var(--rail-bg);", band)
         # The rows bleed into the frame, so they have to draw the outer corners.
         self.assertIn(
-            ".modal > .modal-head:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }",
+            ".modal > .modal-head:first-child,\n.login > h2:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }",
             css,
         )
         self.assertIn(
             ".modal > .modal-actions:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }",
             css,
         )
+        # The sign-in card has no .modal-head, so its own title row wears the band.
+        login = css[css.index(".login {\n") : css.index("}", css.index(".login {\n"))]
+        self.assertIn("padding: var(--modal-pad);", login)
+        # No hairline strokes are left inside a dialog panel.
+        self.assertNotIn("border-top: 1px solid var(--border); }", css)
 
     def test_the_backdrop_belongs_to_the_chrome(self) -> None:
         # A neutral black scrim around a framed dialog reads like a screenshot of

@@ -741,7 +741,7 @@ a:hover { text-decoration: underline; }
 .form-grid .wide { grid-column: 1 / -1; }
 
 .advanced-head { display: flex; align-items: center; gap: 12px; }
-.advanced-head::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.advanced-head::after { content: ""; flex: 1; height: 1px; background: var(--rail-bg); }
 .advanced-toggle .icon { transition: transform 140ms ease; }
 .advanced-toggle.is-open .icon { transform: rotate(180deg); }
 .advanced-note { font-size: 0.76rem; color: var(--text-muted); }
@@ -804,12 +804,14 @@ body.modal-open .main { overflow: hidden; }
    (the sign-in card) or with buttons buried in a section (settings) keep the
    plain inset frame. */
 .modal > .modal-head:first-child,
-.modal > .modal-actions:last-child {
+.modal > .modal-actions:last-child,
+.login > h2:first-child {
   margin-inline: calc(-1 * var(--modal-pad));
   padding: 12px var(--modal-pad);
   background: var(--rail-bg);
 }
-.modal > .modal-head:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
+.modal > .modal-head:first-child,
+.login > h2:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
 .modal > .modal-actions:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
 
 /* ------------------------------------------------------------------- viewer */
@@ -986,7 +988,7 @@ body.modal-open .main { overflow: hidden; }
   border: 0;
   border-radius: var(--panel-radius);
   box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);
-  padding: 22px;
+  padding: var(--modal-pad);
   display: grid;
   gap: 14px;
 }
