@@ -133,7 +133,7 @@ class ModuleContractTests(unittest.TestCase):
         shell = css[css.index("body {\n") : css.index(".sprite {")]
         self.assertIn("overflow: hidden", shell)
 
-        sidebar = css[css.index(".sidebar {") : css.index(".brand {")]
+        sidebar = css[css.index(".sidebar {") : css.index(".nav-item span {")]
         self.assertNotIn("position: sticky", sidebar)
         self.assertIn("overflow-y: auto", sidebar)
 
@@ -159,7 +159,7 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto;", shell)
         self.assertIn('grid-template-areas: "sidebar topbar frame" "sidebar main frame" "sidebar footer frame";', shell)
 
-        sidebar = css[css.index(".sidebar {") : css.index(".brand {")]
+        sidebar = css[css.index(".sidebar {") : css.index(".nav-item span {")]
         self.assertIn("grid-row: 1 / 4;", sidebar)
         self.assertNotIn(".sidebar-foot", css)
 
@@ -191,7 +191,7 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("--rail-bg: #101317;", css)
         self.assertIn("--sidebar-width: 78px;", css)
 
-        rail = css[css.index(".sidebar {") : css.index(".brand {")]
+        rail = css[css.index(".sidebar {") : css.index(".nav-item span {")]
         self.assertIn("background: var(--rail-bg);", rail)
         self.assertIn("align-items: center;", rail)
 
@@ -205,13 +205,17 @@ class ModuleContractTests(unittest.TestCase):
         self.assertNotIn(".nav-item.is-active { background", css)
         self.assertNotIn(".nav-item.is-active .count", css)
 
-        hidden = css[css.index(".brand-name,") : css.index(".nav { display: flex")]
+        hidden = css[css.index(".nav-item span {") : css.index(".nav { display: flex")]
         self.assertIn("clip-path: inset(50%);", hidden)
         self.assertIn(".nav-item span", hidden)
 
         html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
         self.assertIn('<a class="nav-item" href="#/" title="Home">', html)
         self.assertIn('title="Settings"', html)
+        # A rail of icons carries no logo of its own: the plate above the
+        # entries was decoration, and it pushed the first entry away from Home.
+        self.assertNotIn('class="brand"', html)
+        self.assertNotIn(".brand {", css)
 
         mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
         self.assertIn("width: 246px;", mobile)
@@ -232,7 +236,7 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("background: var(--rail-bg);", shell)
 
         blocks = (
-            (".sidebar {", ".brand {"),
+            (".sidebar {", ".nav-item span {"),
             (".topbar {", ".topbar-menu {"),
             (".footer {", ".footer-stats {"),
             (".frame {", ".topbar {"),

@@ -151,9 +151,9 @@ a:hover { text-decoration: underline; }
 }
 
 /* ------------------------------------------------------------------ sidebar
-   A dark icon rail: every entry is a rounded tile, the open view gets the ivory
-   tile and the brand becomes an ivory plaque. Labels stay in the markup for
-   assistive tech and come back in the wide drawer on narrow screens. */
+   A dark icon rail: every entry is a rounded tile and the rail carries nothing
+   but the entries themselves. Labels stay in the markup for assistive tech and
+   come back in the wide drawer on narrow screens. */
 .sidebar {
   grid-area: sidebar;
   grid-row: 1 / 4;
@@ -161,7 +161,7 @@ a:hover { text-decoration: underline; }
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  padding: 14px 0 16px;
+  padding: 18px 0 16px;
   background: var(--rail-bg);
   height: 100%;
   overflow-y: auto;
@@ -169,23 +169,7 @@ a:hover { text-decoration: underline; }
   z-index: 40;
 }
 
-.brand {
-  display: grid;
-  place-items: center;
-  width: var(--rail-tile);
-  height: var(--rail-tile);
-  border-radius: var(--rail-radius);
-  background: var(--rail-brand);
-}
-.brand:hover { text-decoration: none; }
-.brand-mark {
-  width: 18px; height: 18px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 45%, var(--danger)));
-}
-
 /* Hidden, not removed: the text is still the accessible name of each tile. */
-.brand-name,
 .nav-item span {
   position: absolute;
   width: 1px; height: 1px;
@@ -1098,20 +1082,6 @@ body.modal-open .main { overflow: hidden; }
   }
   /* A drawer has room for words again, so the labels come back and the tiles
      stretch into rows. */
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: auto;
-    height: auto;
-    border-radius: 0;
-    background: none;
-    font-weight: 700;
-    font-size: 1.1rem;
-    letter-spacing: -0.02em;
-  }
-  .brand-mark { width: 26px; height: 26px; border-radius: 8px; }
-  .brand-name,
   .nav-item span {
     position: static;
     width: auto; height: auto;
