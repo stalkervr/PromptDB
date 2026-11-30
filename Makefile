@@ -1,17 +1,36 @@
 # PromptDB — everyday commands. Run `make` to list them.
 
 COMPOSE ?= docker compose
-DATA_DIR ?= ./data
-BACKUP_DIR ?= ./backups
 PY ?= python3
 
-.PHONY: help run config build up down restart logs ps test check js-check seed previews backup restore restore-check perms clean
+# docker-compose.yml reads .env for the host side of its mounts, so make follows the
+# same file: backup, restore and perms must never point at a different library than
+# the one the container is actually serving.
+-include .env
+
+ifeq ($(strip $(PROMPTDB_DATA_HOST)),)
+	DATA_DIR ?= ./data
+else
+	DATA_DIR ?= $(PROMPTDB_DATA_HOST)
+endif
+
+ifeq ($(strip $(PROMPTDB_BACKUP_HOST)),)
+	BACKUP_DIR ?= ./backups
+else
+	BACKUP_DIR ?= $(PROMPTDB_BACKUP_HOST)
+endif
+
+# The uid/gid the container runs as, the same pair docker-compose.yml publishes.
+CONTAINER_USER = $(if $(strip $(PROMPTDB_UID)),$(PROMPTDB_UID),10001):$(if $(strip $(PROMPTDB_GID)),$(PROMPTDB_GID),10001)
+
+.PHONY: help run config dirs build up down restart logs ps test check js-check seed previews backup restore restore-check perms clean
 
 help:
 	@echo "PromptDB"
 	@echo ""
 	@echo "  make run         start the app on this host (python start.py serve)"
 	@echo "  make config      create .env from .env.example"
+	@echo "  make dirs        create $(DATA_DIR) and $(BACKUP_DIR) on the host"
 	@echo "  make build       build the container image"
 	@echo "  make up          start (or update) the stack in the background"
 	@echo "  make down        stop the stack (data is kept)"
@@ -25,14 +44,21 @@ help:
 	@echo "  make backup      write a consistent snapshot into $(BACKUP_DIR)"
 	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
 	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
-	@echo "  make perms       chown the data directory to the container user"
+	@echo "  make perms       chown $(DATA_DIR) and $(BACKUP_DIR) to $(CONTAINER_USER)"
 	@echo "  make hash-password  print a scrypt hash for PROMPTDB_PASSWORD_HASH"
 
+# The same folders the container mounts, so a host run opens the same library. Never
+# run both at once against one data directory.
 run:
-	$(PY) start.py serve
+	PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) $(PY) start.py serve
 
 config:
 	@test -f .env && echo ".env already exists — not touching it" || cp .env.example .env
+
+# Compose creates a missing bind-mount source as root, which the container user then
+# cannot write into; creating the folders first avoids that.
+dirs:
+	mkdir -p $(DATA_DIR) $(BACKUP_DIR)
 
 build:
 	$(COMPOSE) build
@@ -64,7 +90,7 @@ seed:
 	cd backend && $(PY) ../scripts/seed_demo.py
 
 previews:
-	cd backend && $(PY) -m app previews
+	cd backend && PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) $(PY) -m app previews
 
 backup:
 	PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) ./scripts/backup.sh
@@ -83,7 +109,7 @@ restore-check:
 
 perms:
 	mkdir -p $(DATA_DIR) $(BACKUP_DIR)
-	chown -R 10001:10001 $(DATA_DIR) $(BACKUP_DIR)
+	chown -R $(CONTAINER_USER) $(DATA_DIR) $(BACKUP_DIR)
 
 hash-password:
 	cd backend && $(PY) -m app hash-password

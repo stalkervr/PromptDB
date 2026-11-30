@@ -63,7 +63,10 @@ make seed    # scripts/seed_demo.py генерирует изображения 
 
 Данные лежат в `./data` (настраивается через `PROMPTDB_DATA_HOST`): `library.db`,
 `originals/`, `thumbs/`, `previews/`, `uploads/`. Это единственный каталог, который
-нужно резервировать — см. [docs/BACKUP.md](docs/BACKUP.md).
+нужно резервировать — см. [docs/BACKUP.md](docs/BACKUP.md). Оба хост-каталога
+объявляются в `.env`, и `make backup`, `make restore`, `make perms`, `make dirs`
+читают пути оттуда же, так что библиотека на отдельном диске (`/mnt/...`) не
+заставляет переписывать команды — см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Установка без Docker
 
@@ -136,7 +139,7 @@ export PROMPTDB_USERNAME=admin PROMPTDB_PASSWORD_HASH='<хэш>'
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
 make run        # запуск на хосте без Docker (python start.py serve)
-make test       # 340 тестов backend (unittest)
+make test       # 341 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups

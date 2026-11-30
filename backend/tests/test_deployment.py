@@ -174,6 +174,17 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("/data", compose)
         self.assertIn("PROMPTDB_DATA_DIR: /data", compose)
 
+    def test_make_and_compose_agree_on_the_host_folders(self) -> None:
+        # The library may live on another disk, but backup/restore/perms must still
+        # point at the copy the container is serving: make reads the same .env that
+        # compose interpolates, and creates the folders before Docker does (as root).
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("-include .env", make)
+        self.assertIn("DATA_DIR ?= $(PROMPTDB_DATA_HOST)", make)
+        self.assertIn("BACKUP_DIR ?= $(PROMPTDB_BACKUP_HOST)", make)
+        self.assertIn("chown -R $(CONTAINER_USER)", make)
+        self.assertIn("mkdir -p $(DATA_DIR) $(BACKUP_DIR)", make)
+
     def test_pillow_reaches_the_interpreter_that_runs_the_app(self) -> None:
         # Pillow is optional at import time, so a broken install does not stop the
         # container: the library simply loses every thumbnail. "pip install --prefix"
