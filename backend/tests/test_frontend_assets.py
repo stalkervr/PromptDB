@@ -550,6 +550,25 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
+    def test_batch_adding_keeps_each_file_parameters(self) -> None:
+        # A single form serves the whole upload queue. Copying file A's metadata
+        # into it must not push those values onto file B when the queue is saved:
+        # only what the user typed by hand is shared, the rest is filled per file.
+        source = self.modules()["upload.js"]
+        self.assertIn("touched: new Set()", source)
+        self.assertIn('field.input.addEventListener("input", () => session.touched.add(key))', source)
+        self.assertIn(
+            'const value = (key) => (session.touched.has(key) ? session.controls[key].value.trim() : "");',
+            source,
+        )
+        self.assertNotIn("const value = (key) => session.controls[key].value.trim();", source)
+        self.assertIn("if (pendingCount(session) > 1) dropAutoFilled(session);", source)
+        self.assertIn("const single = pendingCount(session) <= 1;", source)
+
+        hint = re.search(r'const BATCH_HINT = "([^"]+)"', source)
+        self.assertIsNotNone(hint, "the form must explain that parameters stay per file")
+        self.assertIn("each file's own parameters", hint.group(1))
+
     def test_the_dialog_content_is_an_inset_card(self) -> None:
         # A frame drawn as an inset shadow leaves the content corners square, and a
         # title row painted over that frame shows a stripe of the card colour where

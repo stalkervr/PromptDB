@@ -10,6 +10,7 @@ import { notify } from "./toast.js";
 export const ACCEPT = "image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif,video/mp4,video/quicktime,video/webm";
 
 const HINT_FIELDS = ["prompt", "negative_prompt", "model_name", "seed", "sampler", "steps", "cfg_scale"];
+const BATCH_HINT = "Empty fields are filled from each file's own parameters. A value you type here is used for every file in the list.";
 const CORE_FIELDS = ["prompt", "negative_prompt"];
 
 let picker = null;
@@ -131,6 +132,8 @@ function buildForm(initialFiles) {
     saving: false,
     stage: null,
     groupRows: [],
+    touched: new Set(),
+    prefilled: new Set(),
   };
   formSession = session;
 
@@ -160,6 +163,10 @@ function buildForm(initialFiles) {
   const favorite = checkboxField("Add to favorites");
   for (const [key, field] of Object.entries(fields)) {
     session.controls[key] = field.input;
+    // The form is shared by the whole queue, so only what the user typed by hand
+    // may travel to every file. Values copied from a file's metadata stay with
+    // that file: the server fills them in per upload.
+    field.input.addEventListener("input", () => session.touched.add(key));
   }
   session.controls.favorite = favorite.input;
 
@@ -243,7 +250,7 @@ function buildForm(initialFiles) {
         el("button", { class: "button small ghost", type: "button", onclick: choose }, "Choose files"),
       ]),
       queue,
-      el("p", { class: "hint", text: "Empty text fields are filled from the parameters stored inside the file when it has any." }),
+      el("p", { class: "hint", text: BATCH_HINT }),
       el("div", { class: "form-grid" }, [
         wide(fields.prompt.wrap),
         wide(fields.negative_prompt.wrap),
@@ -308,7 +315,7 @@ function sharedValues(session, tagField) {
   }
   const pendingTag = tagField.value.trim();
   const tags = pendingTag ? [...session.tags, pendingTag] : [...session.tags];
-  const value = (key) => session.controls[key].value.trim();
+  const value = (key) => (session.touched.has(key) ? session.controls[key].value.trim() : "");
   return {
     title: undefined,
     prompt: value("prompt"),
@@ -344,6 +351,8 @@ async function save(session, saveButton) {
       entry.uploadId = null;
       created += 1;
       setEntryState(entry, "done", "Saved");
+      dropAutoFilled(session);
+      refreshSharedPrefill(session);
       emit(EVENTS.itemUpdated, { item: entry.item });
     } catch (error) {
       failed += 1;
@@ -378,6 +387,28 @@ function stageFiles(session, files) {
     const entry = addEntry(session, file);
     stageEntry(session, entry);
   }
+  if (pendingCount(session) > 1) dropAutoFilled(session);
+}
+
+function pendingCount(session) {
+  // Files still in the queue, including the ones whose upload has not finished:
+  // a second file is known about before its metadata arrives.
+  return session.entries.filter((entry) => !entry.item).length;
+}
+
+function refreshSharedPrefill(session) {
+  const waiting = session.entries.filter((candidate) => !candidate.item && candidate.upload);
+  if (waiting.length === 1) prefillFromHints(session, waiting[0].upload.metadata_hints || {});
+}
+
+function dropAutoFilled(session) {
+  for (const key of session.prefilled) {
+    if (session.touched.has(key)) continue;
+    const control = session.controls[key];
+    if (control) control.value = "";
+  }
+  session.prefilled.clear();
+  if (session.advancedNote) session.advancedNote.hidden = true;
 }
 
 function addEntry(session, file) {
@@ -425,20 +456,34 @@ async function stageEntry(session, entry) {
 }
 
 function prefillFromHints(session, hints) {
+  // Prefilling only makes sense while the queue holds a single file; with two or
+  // more files waiting, the form cannot show every file's own parameters at once.
+  const single = pendingCount(session) <= 1;
   let used = false;
   let hidden = 0;
   for (const key of HINT_FIELDS) {
     const control = session.controls[key];
     const value = hints[key];
     if (!control || value === undefined || value === null || value === "") continue;
-    if (control.value.trim()) continue;
+    if (!single) {
+      used = true;
+      if (!CORE_FIELDS.includes(key)) hidden += 1;
+      continue;
+    }
+    if (control.value.trim() || session.touched.has(key)) continue;
     control.value = String(value);
+    session.prefilled.add(key);
     used = true;
     if (!CORE_FIELDS.includes(key)) hidden += 1;
   }
-  if (hidden && session.advancedNote) {
-    session.advancedNote.textContent = `${hidden} filled from file`;
-    session.advancedNote.hidden = false;
+  const note = session.advancedNote;
+  if (note) {
+    if (!hidden) {
+      note.hidden = true;
+    } else {
+      note.textContent = single ? `${hidden} filled from file` : "kept per file";
+      note.hidden = false;
+    }
   }
   return used;
 }
@@ -462,6 +507,7 @@ function removeEntry(session, entry) {
   entry.row.remove();
   if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
   if (entry.uploadId && !entry.item) api.cancelUpload(entry.uploadId).catch(() => undefined);
+  refreshSharedPrefill(session);
   refreshStatus(session);
 }
 

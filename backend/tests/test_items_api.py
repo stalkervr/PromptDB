@@ -79,6 +79,16 @@ class ItemsApiTest(LibraryTestCase):
         self.assertEqual(item["prompt"], "")
         self.assertIsNone(item["model_name"] or None)
 
+    def test_each_upload_keeps_its_own_parameters(self) -> None:
+        # The upload form is shared by every file in the queue, so it sends only
+        # what the user typed: an absent field must come from the metadata of the
+        # upload being created, never from the hints of another file.
+        first = self.create_item(sample_png(text={"parameters": "a red car\nSteps: 21, Seed: 111"}))
+        second = self.create_item(sample_png(text={"parameters": "a green house\nSteps: 33, Seed: 222"}))
+        self.assertEqual((first["prompt"], first["seed"]), ("a red car", "111"))
+        self.assertEqual((second["prompt"], second["seed"]), ("a green house", "222"))
+        self.assertEqual((first["steps"], second["steps"]), (21, 33))
+
     def test_all_metadata_fields_roundtrip(self) -> None:
         item = self.create_item(
             sample_png(),
