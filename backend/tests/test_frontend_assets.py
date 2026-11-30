@@ -648,6 +648,12 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("api.workflowText(", viewer)
         self.assertIn("/workflow?download=1", viewer)
 
+        # Copying has one place: the labelled button. A second icon in the block
+        # header would offer the same action twice without saying anything new.
+        section = viewer[viewer.index("function workflowSection") : viewer.index("async function copyWorkflow")]
+        self.assertIn('el("header", {}, [el("h3", { text: label })])', section)
+        self.assertEqual(1, section.count("copyWorkflow(item)"))
+
         api = self.modules()["api.js"]
         self.assertIn('workflowText: (id) => request("GET", `/api/items/${id}/workflow`, { raw: true })', api)
 

@@ -361,10 +361,7 @@ function workflowSection(item) {
   const label = stored.kind === "workflow" ? "ComfyUI workflow" : "ComfyUI prompt";
   const note = `${stored.kind === "workflow" ? "Graph of the run, stored inside the file" : "Run parameters stored inside the file"} · ${formatBytes(stored.bytes)}`;
   return el("div", { class: "prompt-block" }, [
-    el("header", {}, [
-      el("h3", { text: label }),
-      el("button", { class: "icon-button", type: "button", title: `Copy ${label}`, "aria-label": `Copy ${label}`, onclick: () => copyWorkflow(item) }, [icon("copy", "small")]),
-    ]),
+    el("header", {}, [el("h3", { text: label })]),
     el("p", { text: note }),
     el("div", { class: "viewer-actions" }, [
       el("button", { class: "button", type: "button", onclick: () => copyWorkflow(item) }, [icon("copy", "small"), "Copy workflow"]),
