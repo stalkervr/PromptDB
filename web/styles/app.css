@@ -207,7 +207,9 @@ a:hover { text-decoration: underline; }
 }
 .nav-item .icon { width: 21px; height: 21px; }
 .nav-item:hover { background: var(--rail-hover); color: var(--rail-fg-active); text-decoration: none; }
-.nav-item.is-active { background: var(--rail-brand); color: var(--rail-brand-fg); }
+/* The open view gets no tile: the rail stays flat and only the icon colour
+   reaches full strength, so the panel does not carry a bright block. */
+.nav-item.is-active { color: var(--rail-fg-active); }
 .nav-item .count {
   position: absolute;
   top: 3px; right: 2px;
@@ -222,9 +224,6 @@ a:hover { text-decoration: underline; }
   text-align: center;
 }
 
-/* The badge sits on an ivory tile when the view is open, so it flips to the
-   rail colour instead of disappearing into the highlight. */
-.nav-item.is-active .count { background: var(--rail-bg); color: var(--rail-fg-active); border-color: var(--rail-brand); }
 
 /* Settings is not one of the library views, so it leaves the primary list and
    stays at the bottom of the panel, where the panel itself does not grow. */

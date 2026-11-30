@@ -159,7 +159,9 @@ function setActiveNav(route) {
   const path = route.path || "/";
   for (const link of els.sidebar.querySelectorAll(".nav-item")) {
     const href = link.getAttribute("href").replace(/^#/, "");
-    const active = href === path || (href !== "/" && path.startsWith(href)) || route.name === "item";
+    // Opening a card belongs to the library entry only: matching every link left
+    // the whole rail flagged at once.
+    const active = href === path || (href !== "/" && path.startsWith(href)) || (route.name === "item" && href === "/");
     link.classList.toggle("is-active", active);
   }
 }

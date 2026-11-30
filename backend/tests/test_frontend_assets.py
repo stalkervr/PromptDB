@@ -200,7 +200,10 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("height: var(--rail-tile);", item)
         self.assertIn("border-radius: var(--rail-radius);", item)
         self.assertIn("color: var(--rail-fg);", item)
-        self.assertIn(".nav-item.is-active { background: var(--rail-brand); color: var(--rail-brand-fg); }", css)
+        # The open entry is not filled in: the rail stays flat.
+        self.assertIn(".nav-item.is-active { color: var(--rail-fg-active); }", css)
+        self.assertNotIn(".nav-item.is-active { background", css)
+        self.assertNotIn(".nav-item.is-active .count", css)
 
         hidden = css[css.index(".brand-name,") : css.index(".nav { display: flex")]
         self.assertIn("clip-path: inset(50%);", hidden)
@@ -261,6 +264,7 @@ class ModuleContractTests(unittest.TestCase):
         source = self.modules()["main.js"]
         self.assertIn('els.sidebar.querySelectorAll(".nav-item")', source)
         self.assertIn("els.sidebar.querySelector(`[href=", source)
+        self.assertIn('(route.name === "item" && href === "/")', source)
 
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         block = css[css.index(".nav-foot {") : css.index(".nav-foot {") + 120]
