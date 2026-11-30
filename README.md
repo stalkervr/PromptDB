@@ -58,7 +58,8 @@ docker compose up -d
 Хотите наполнить библиотеку демо-материалом:
 
 ```bash
-make seed    # scripts/seed_demo.py генерирует изображения и загружает их в instance
+make seed PROMPTDB_PASSWORD='<пароль>'   # демо-материал в instance (порт из .env)
+make seed SEED_ARGS="--count 6"          # сколько файлов сгенерировать
 ```
 
 Данные лежат в `./data` (настраивается через `PROMPTDB_DATA_HOST`): `library.db`,

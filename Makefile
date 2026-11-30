@@ -39,7 +39,7 @@ help:
 	@echo "  make ps          show container state and health"
 	@echo "  make test        run the backend test suite"
 	@echo "  make check       tests + JavaScript syntax check"
-	@echo "  make seed        fill an empty library with demo material"
+	@echo "  make seed        fill an empty library with demo material (SEED_ARGS=\"--count 6\")"
 	@echo "  make previews    rebuild missing thumbnails and video frames"
 	@echo "  make backup      write a consistent snapshot into $(BACKUP_DIR)"
 	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
@@ -86,8 +86,10 @@ js-check:
 
 check: test js-check
 
+# Seeds the instance behind PROMPTDB_PORT, so it fills the container rather than a
+# host checkout. make only reads PROMPTDB_PASSWORD from .env, so it is passed on here.
 seed:
-	cd backend && $(PY) ../scripts/seed_demo.py
+	cd backend && PROMPTDB_USERNAME='$(or $(PROMPTDB_USERNAME),admin)' PROMPTDB_PASSWORD='$(PROMPTDB_PASSWORD)' $(PY) ../scripts/seed_demo.py $(SEED_ARGS)
 
 previews:
 	cd backend && PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) $(PY) -m app previews

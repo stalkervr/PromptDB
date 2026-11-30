@@ -32,9 +32,12 @@ docker compose exec promptdb stats        # счётчики библиотек�
 docker compose exec promptdb python -c "import PIL; print('Pillow', PIL.__version__)"
 docker compose exec promptdb python -c "import os; p=os.environ['PROMPTDB_BACKUP_DIR']; print(p, os.access(p, os.W_OK))"
 curl -s localhost:8765/api/health
+make seed PROMPTDB_PASSWORD='<пароль>'   # демо-материал в свежую библиотеку контейнера
 ```
 
 Второй вызов печатает версию Pillow, третий — каталог копий и флаг «можно писать».
+`make seed` обращается к порту из `.env`, то есть наполняет именно контейнер, а не
+локальную копию исходников.
 `PROMPTDB_BACKUP_DIR` в контейнере равен `/backups` и смонтирован из
 `PROMPTDB_BACKUP_HOST` (по умолчанию `./backups`).
 
