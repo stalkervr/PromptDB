@@ -10,7 +10,7 @@ const feedEl = document.getElementById("feed");
 const statusEl = document.getElementById("feed-status");
 const sentinelEl = document.getElementById("feed-sentinel");
 
-const TITLE_HEIGHT = 36;
+const TITLE_HEIGHT = 34;
 const FALLBACK_RATIO = 4 / 3;
 const FRAME_OFFSET = 0.1;
 
@@ -167,8 +167,8 @@ function appendItems(items) {
 // ---------------------------------------------------------------------- layout
 function desiredColumnCount() {
   const width = feedEl.clientWidth || document.documentElement.clientWidth;
-  const target = Number(getComputedStyle(document.documentElement).getPropertyValue("--column-target")) || 268;
-  const max = Number(getComputedStyle(document.documentElement).getPropertyValue("--max-columns")) || 6;
+  const target = Number(getComputedStyle(document.documentElement).getPropertyValue("--column-target")) || 200;
+  const max = Number(getComputedStyle(document.documentElement).getPropertyValue("--max-columns")) || 8;
   return Math.max(1, Math.min(max, Math.floor(width / target) || 1));
 }
 

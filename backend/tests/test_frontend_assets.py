@@ -274,6 +274,30 @@ class ModuleContractTests(unittest.TestCase):
         block = css[css.index(".nav-foot {") : css.index(".nav-foot {") + 120]
         self.assertIn("margin-top: auto;", block)
 
+    def test_the_feed_tiles_stay_compact(self) -> None:
+        # A card always fills its masonry column, so the column target IS the
+        # tile width: the feed divides its width into floor(width / target)
+        # columns, capped by --max-columns. The thumbnail size setting cannot
+        # make tiles smaller, which is why these numbers are guarded.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--column-target: 200px;", css)
+        self.assertIn("--max-columns: 8;", css)
+        self.assertIn(":root { --column-target: 180px; }", css)
+        self.assertIn(":root { --gap: 9px; --column-target: 112px; --max-columns: 3; }", css)
+
+        # A card is only as wide as its column, so the tile chrome has to stay
+        # a small share of it.
+        title = css[css.index(".card-title {") : css.index(".card-title span {")]
+        self.assertIn("font-size: 0.84rem;", title)
+        self.assertIn("padding: 8px 10px 9px;", title)
+
+        # The fallbacks in the layout code mirror the tokens, and the title row
+        # height added to every estimate matches the CSS above.
+        source = self.modules()["feed.js"]
+        self.assertIn('getPropertyValue("--column-target")) || 200;', source)
+        self.assertIn('getPropertyValue("--max-columns")) || 8;', source)
+        self.assertIn("const TITLE_HEIGHT = 34;", source)
+
     def test_the_chrome_is_grey_in_light_and_dark_in_dark(self) -> None:
         # The menu rail, top panel, footer and right strip share one tone, so
         # both themes have to define the whole rail palette: light grey over a
