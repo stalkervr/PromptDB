@@ -237,6 +237,14 @@ class ModuleContractTests(unittest.TestCase):
         for start, end in blocks:
             block = css[css.index(start) : css.index(end)]
             self.assertIn("background: var(--rail-bg);", block, f"{start} must join the frame colour")
+            # One colour all around: a hairline here only draws a seam in the
+            # middle of the frame, which is what made the edges look painted over.
+            self.assertNotIn("border", block, f"{start} must not draw a seam inside the frame")
+
+        # Without seams the frame has to win on tone alone, which in the dark
+        # theme means a ground darker than the feed panel.
+        dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
+        self.assertIn("--rail-bg: #0b0d10;", dark)
 
         panel = css[css.index(".main {\n") : css.index(".active-filter {")]
         self.assertIn("background: var(--bg);", panel)

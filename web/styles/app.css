@@ -70,6 +70,9 @@
 
 :root[data-theme="dark"] {
   --bg: #14161a;
+  /* The frame has no seam lines any more, so in the dark theme it has to be a
+     shade darker than the feed panel for the inset edge to read at all. */
+  --rail-bg: #0b0d10;
   --bg-elevated: #1a1d22;
   --surface: #21252b;
   --surface-muted: #2b3037;
@@ -160,7 +163,6 @@ a:hover { text-decoration: underline; }
   gap: 14px;
   padding: 14px 0 16px;
   background: var(--rail-bg);
-  border-right: 1px solid var(--rail-border);
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -241,7 +243,6 @@ a:hover { text-decoration: underline; }
   min-height: var(--footer-height);
   padding: 6px 18px;
   background: var(--rail-bg);
-  border-top: 1px solid var(--rail-border);
   z-index: 30;
 }
 .footer-stats {
@@ -262,7 +263,6 @@ a:hover { text-decoration: underline; }
   grid-area: frame;
   grid-row: 1 / 4;
   background: var(--rail-bg);
-  border-left: 1px solid var(--rail-border);
   z-index: 30;
 }
 
@@ -277,7 +277,6 @@ a:hover { text-decoration: underline; }
   gap: 12px;
   padding: 10px 18px;
   background: var(--rail-bg);
-  border-bottom: 1px solid var(--rail-border);
 }
 
 .topbar-menu { display: none; }
