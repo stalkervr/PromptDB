@@ -141,6 +141,37 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("min-height: 0", main)
         self.assertIn("overflow-y: auto", main)
 
+    def test_statistics_sit_in_a_static_page_footer(self) -> None:
+        # The counters used to hang off the bottom of the sidebar, where a feed
+        # longer than one screen slid them out of view. They own a shell row now.
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("sidebar-foot", html)
+        self.assertIn('id="app-footer"', html)
+        footer = html[html.index('<footer class="footer"') : html.index("</footer>")]
+        self.assertIn('id="footer-stats"', footer)
+
+        source = self.modules()["main.js"]
+        self.assertIn('document.getElementById("footer-stats")', source)
+        self.assertIn("els.footer.hidden = !stats;", source)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        shell = css[css.index("body {\n") : css.index(".sprite {")]
+        self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto;", shell)
+        self.assertIn('grid-template-areas: "sidebar topbar" "sidebar main" "sidebar footer";', shell)
+
+        sidebar = css[css.index(".sidebar {") : css.index(".brand {")]
+        self.assertIn("grid-row: 1 / 4;", sidebar)
+        self.assertNotIn(".sidebar-foot", css)
+
+        bar = css[css.index(".footer {") : css.index(".footer-stats {")]
+        self.assertIn("grid-area: footer;", bar)
+        self.assertIn("min-height: var(--footer-height);", bar)
+        # A bar that scrolls is just the feed with a different name.
+        self.assertNotIn("overflow", bar)
+
+        mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
+        self.assertIn('"topbar" "main" "footer"', mobile)
+
     def test_collapsed_upload_fields_stay_reachable(self) -> None:
         # The upload form is taller than the viewport, so a block that opens at
         # its bottom is invisible unless the dialog fits the screen and the new

@@ -16,7 +16,8 @@ import { isUploadFormOpen, openUploadForm } from "./upload.js";
 const els = {
   sidebar: document.getElementById("sidebar"),
   nav: document.getElementById("nav"),
-  stats: document.getElementById("sidebar-stats"),
+  footer: document.getElementById("app-footer"),
+  stats: document.getElementById("footer-stats"),
   menuToggle: document.getElementById("menu-toggle"),
   searchForm: document.getElementById("search-form"),
   searchInput: document.getElementById("search-input"),
@@ -343,6 +344,7 @@ async function refreshStats() {
 function renderStats() {
   const stats = state.stats;
   clear(els.stats);
+  els.footer.hidden = !stats;
   if (!stats) return;
   const rows = [
     ["Materials", stats.items],
@@ -350,9 +352,14 @@ function renderStats() {
     ["Groups", stats.groups],
     ["Tags", stats.tags],
   ];
-  if (stats.storage) rows.push(["On disk", formatBytes(stats.storage.total_bytes)]);
   for (const [label, value] of rows) {
     els.stats.append(el("div", { class: "stat-row" }, [el("span", { text: label }), el("strong", { text: String(value) })]));
+  }
+  // Storage is the only figure with an exact size, so it reads better on the
+  // far side of the bar than as a fifth item in the group.
+  if (stats.storage) {
+    const tail = el("div", { class: "stat-row stat-tail" }, [el("span", { text: "On disk" }), el("strong", { text: formatBytes(stats.storage.total_bytes) })]);
+    els.stats.append(tail);
   }
   navCount("#/favorites", stats.favorites);
   navCount("#/groups", stats.groups);
