@@ -694,13 +694,19 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("user-select: none;", panning)
         self.assertIn("cursor: grabbing;", panning)
 
-    def test_dialogs_are_a_quarter_smaller_than_the_first_cut(self) -> None:
+    def test_the_viewer_halves_are_equal_and_bounded(self) -> None:
+        # The viewer is wide enough that the parameter card matches the image,
+        # which is what makes a long prompt readable; the upload dialog keeps the
+        # narrower footprint it was shrunk to, and both stay capped by the window.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
-        self.assertIn("--viewer-width: 1065px;", css)
+        self.assertIn("--viewer-width: 1280px;", css)
+        viewer = css[css.index(".viewer {") : css.index(".viewer-stage {")]
+        self.assertIn("grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);", viewer)
         self.assertIn(".upload-modal { width: min(100%, 570px); }", css)
         self.assertIn("--dialog-height-dvh: calc((100dvh - 36px) * 0.75);", css)
         self.assertNotIn("width: min(100%, 1420px);", css)
         self.assertNotIn("width: min(100%, 760px);", css)
+        self.assertNotIn("minmax(0, 1.4fr)", css)
 
     def test_topbar_controls_share_one_height_and_radius(self) -> None:
         # Search, sort, filters and the action buttons sat on different heights

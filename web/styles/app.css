@@ -32,8 +32,9 @@
   --control-height: 38px;
   --control-radius: 999px;
   --control-radius-tall: 18px;
-  /* Modal footprint: 25% below the first cut (viewer 1420px, upload 760px).
-     Heights are explicit so percentage caps on the media resolve. */
+  /* Modal footprint: the upload dialog stays 25% below the first cut (760px),
+     the viewer is as wide again as a two-column reading surface needs. Heights
+     are explicit so percentage caps on the media resolve. */
   /* A dialog repeats the page shell: a strip of the chrome colour with the same
      radius as the feed panel, and the content sits on a panel of its own inside.
      The inner radius is the outer one minus the strip, so both curves read as
@@ -47,7 +48,7 @@
   --viewer-frame: 20px;
   --viewer-radius: calc(var(--viewer-frame) + var(--dialog-inner-radius));
   --modal-pad: 18px;
-  --viewer-width: 1065px;
+  --viewer-width: 1280px;
   --viewer-height: 75vh;
   --viewer-height-dvh: 75dvh;
   --dialog-height: calc((100vh - 36px) * 0.75);
@@ -861,7 +862,10 @@ body.modal-open .main-scroll { overflow: hidden; }
   box-shadow: var(--shadow-strong);
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(340px, 0.95fr);
+  /* Two equal halves: a stored prompt is the other half of the material, so it
+     gets the same width as the image rather than a narrow margin next to it.
+     The floor keeps the parameter card readable on a small window. */
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: min(var(--viewer-height), calc(100vh - 36px));
   height: min(var(--viewer-height-dvh), calc(100dvh - 36px));
