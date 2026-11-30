@@ -1171,6 +1171,22 @@ body.modal-open .main-scroll { overflow: hidden; }
 /* A settings card that owns a list of files needs the whole row to read them. */
 .settings-grid > .card-block.wide { grid-column: 1 / -1; }
 
+/* ------------------------------------------------------- home page groups */
+.home-list { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.home-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.home-row:hover { background: var(--surface-muted); }
+.home-row input { flex: none; accent-color: var(--accent); }
+.home-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-count { flex: none; }
+
 /* -------------------------------------------------------------------- backups */
 .backup-schedule { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
 .backup-schedule .field { flex: 1 1 160px; }

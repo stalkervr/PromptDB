@@ -4,6 +4,7 @@ import { api } from "./api.js";
 import { EVENTS, emit } from "./bus.js";
 import { clear, copyText, debounce, el, formatDuration, icon } from "./dom.js";
 import { notify } from "./toast.js";
+import { navigate } from "./router.js";
 import { pageSize, state } from "./state.js";
 
 const feedEl = document.getElementById("feed");
@@ -112,7 +113,11 @@ function requestParams() {
   if (filters.sort) params.set("sort", filters.sort);
   if (filters.model) params.set("model", filters.model);
   if (filters.hasPrompt) params.set("has_prompt", "1");
-  if (context.scope === "favorites") params.set("favorite", "1");
+  if (context.scope === "favorites") {
+    params.set("favorite", "1");
+    // Favorites is a place of its own: it is not limited to the home groups.
+    params.set("home", "all");
+  }
   params.set("limit", String(pageSize()));
   params.set("offset", String(offset));
   return params;
@@ -396,13 +401,21 @@ function renderStatus(kind, message = "") {
     return;
   }
   if (finished && entries.size) {
-    statusEl.append(el("span", { text: `${total} material${total === 1 ? "" : "s"} in this view` }));
+    const where = context.scope === "all" && homeCuration() ? " from the groups shown here" : " in this view";
+    statusEl.append(el("span", { text: `${total} material${total === 1 ? "" : "s"}${where}` }));
   }
+}
+
+function homeCuration() {
+  const ids = state.settings && state.settings.home_group_ids;
+  return Array.isArray(ids) ? ids : null;
 }
 
 function emptyState() {
   const scope = context.scope;
   const searching = Boolean(state.filters.q);
+  const populated = !state.stats || state.stats.items > 0;
+  const curated = scope === "all" && !searching && populated && homeCuration() !== null;
   const copy = searching
     ? { title: "Nothing found", text: "Try a different wording, or clear the filters to see the whole library." }
     : scope === "favorites"
@@ -411,11 +424,20 @@ function emptyState() {
         ? { title: "This group is empty", text: "Open a material and add it to this group." }
         : scope === "tag"
           ? { title: "No materials with this tag", text: "Add the tag to a material from its viewer." }
+          : curated
+          ? {
+              title: "Home shows the groups you pick",
+              text: state.settings.home_group_ids.length
+                ? "The groups shown on this page hold no materials yet. Choose other groups in Settings, or open the Groups page to see everything."
+                : "No group is shown on the home page. Pick the groups you want to see in Settings — the whole library stays on the Groups page.",
+            }
           : { title: "Your library is empty", text: "Add your first image or video to start the collection." };
 
   const actions = el("div", { class: "modal-actions" });
   if (searching) {
     actions.append(el("button", { class: "button", type: "button", onclick: () => emit(EVENTS.requestReload, { clearFilters: true }) }, "Clear filters"));
+  } else if (curated) {
+    actions.append(el("button", { class: "button primary", type: "button", onclick: () => navigate("/settings") }, [icon("settings", "small"), "Choose groups"]));
   } else if (scope === "all") {
     actions.append(el("button", { class: "button primary", type: "button", onclick: () => emit(EVENTS.requestAdd) }, [icon("plus", "small"), "Add material"]));
   }

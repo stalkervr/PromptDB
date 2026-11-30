@@ -426,10 +426,19 @@ export async function showSettings() {
 
   const storageCard = el("div", { class: "card-block" }, [el("h3", { text: "Storage" }), el("div", { class: "spinner" })]);
   const libraryCard = settingsForm();
+  const homeCard = el("div", { class: "card-block" }, [el("h3", { text: "Home page" }), el("div", { class: "spinner" })]);
   const appearanceCard = appearanceControls();
   const serverCard = el("div", { class: "card-block" }, [el("h3", { text: "Server" }), el("div", { class: "kv" }, [el("span", { class: "tile-muted", text: "Loading…" })])]);
 
-  body.append(el("div", { class: "settings-grid" }, [libraryCard, storageCard, appearanceCard, serverCard, backupsCard()]));
+  body.append(el("div", { class: "settings-grid" }, [libraryCard, homeCard, storageCard, appearanceCard, serverCard, backupsCard()]));
+
+  try {
+    if (!state.settings) await loadSettings();
+    await renderHomeGroups(homeCard, state.settings);
+  } catch (error) {
+    clear(homeCard);
+    homeCard.append(el("h3", { text: "Home page" }), el("p", { class: "field-error", text: error.message }));
+  }
 
   try {
     const stats = await api.stats();
@@ -484,6 +493,70 @@ function settingsForm() {
     errorEl,
     el("div", { class: "modal-actions" }, save),
   ]);
+}
+
+// The home feed shows only these groups (groups.show_on_home). Empty selection
+// means an empty home page: curation is the user's call, not a fallback.
+async function renderHomeGroups(card, settings) {
+  clear(card);
+  const payload = await api.groups("limit=500&sort=name");
+  const selected = new Set((settings.home_group_ids || []).map(Number));
+
+  const rows = [];
+  const list = el("div", { class: "home-list" });
+  for (const group of payload.groups) {
+    const box = el("input", { type: "checkbox" });
+    box.checked = selected.has(Number(group.id));
+    rows.push(box);
+    list.append(
+      el("label", { class: "home-row" }, [
+        box,
+        el("span", { class: "home-name", text: group.name }),
+        el("span", { class: "home-count tile-muted", text: `${group.item_count} material${group.item_count === 1 ? "" : "s"}` }),
+      ])
+    );
+  }
+
+  const errorEl = el("p", { class: "field-error", hidden: true });
+  const save = el("button", { class: "button primary", type: "button" }, "Save groups");
+  const pickAll = (on) => {
+    for (const box of rows) box.checked = on;
+  };
+
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    errorEl.hidden = true;
+    const chosen = rows.map((box, index) => (box.checked ? Number(payload.groups[index].id) : null)).filter((id) => id !== null);
+    try {
+      state.settings = await api.saveSettings({ home_group_ids: chosen });
+      notify.success(
+        chosen.length ? `Home page shows ${chosen.length} group${chosen.length === 1 ? "" : "s"}` : "Home page is empty until you pick a group"
+      );
+      emit(EVENTS.requestReload, {});
+    } catch (error) {
+      errorEl.hidden = false;
+      errorEl.textContent = error.message;
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  card.append(
+    el("h3", { text: "Home page" }),
+    el("p", {
+      class: "hint",
+      text: "The home feed shows materials of the groups you tick. Everything stays available on the Groups page and in Favorites.",
+    }),
+    payload.groups.length
+      ? list
+      : el("p", { class: "hint", text: "No groups yet — put a material into a group first." }),
+    el("div", { class: "tile-actions" }, [
+      el("button", { class: "button ghost small", type: "button", onclick: () => pickAll(true) }, "Show all"),
+      el("button", { class: "button ghost small", type: "button", onclick: () => pickAll(false) }, "Show none"),
+    ]),
+    errorEl,
+    el("div", { class: "modal-actions" }, save)
+  );
 }
 
 function appearanceControls() {

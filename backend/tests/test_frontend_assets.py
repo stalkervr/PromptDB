@@ -488,6 +488,27 @@ class ModuleContractTests(unittest.TestCase):
         for scope in ("groupItems", "tagItems"):
             self.assertRegex(source, rf"api\.{scope}\(context\.id, params\)")
 
+    def test_home_page_groups_are_curated_from_the_settings(self) -> None:
+        # The home feed shows only the ticked groups; an empty selection means an
+        # empty home page, and Favorites steps outside the curation with ?home=all.
+        panels = self.modules()["panels.js"]
+        self.assertIn('body.append(el("div", { class: "settings-grid" }, [libraryCard, homeCard,', panels)
+        self.assertIn('await api.groups("limit=500&sort=name")', panels)
+        self.assertIn("api.saveSettings({ home_group_ids: chosen })", panels)
+        self.assertIn('el("div", { class: "home-list" })', panels)
+        self.assertIn("emit(EVENTS.requestReload, {})", panels)
+
+        feed = self.modules()["feed.js"]
+        self.assertIn('params.set("home", "all")', feed)
+        self.assertIn("state.settings.home_group_ids", feed)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        for selector in (".home-list {", ".home-row {", ".home-name {"):
+            self.assertIn(selector, css, f"{selector} is missing from the stylesheet")
+
+        endpoint = (Path(__file__).resolve().parents[1] / "app" / "api" / "system.py").read_text(encoding="utf-8")
+        self.assertIn("home_group_ids", endpoint)
+
     def test_upload_form_keeps_only_the_core_fields_up_front(self) -> None:
         # The form is meant to ask for two prompts and a group; the remaining
         # inputs live in a collapsed block so a quick drop stays a two-field job.

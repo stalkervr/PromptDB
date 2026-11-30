@@ -50,8 +50,8 @@
 | `POST /api/login` | `{username, password}` → `{authenticated, username, cookie: true}` + `Set-Cookie`. Требует Basic-учётные данные в заголовке: эндпоинт меняет Basic на cookie-сессию |
 | `POST /api/logout` | сбрасывает cookie |
 | `GET /api/stats` | счётчики и объём хранилища |
-| `GET /api/settings` | эффективные настройки |
-| `PUT /api/settings` | меняет `thumbnail_max_edge` (64–2048) и `items_per_page` (1–500) |
+| `GET /api/settings` | эффективные настройки, в том числе `home_group_ids` |
+| `PUT /api/settings` | меняет `thumbnail_max_edge` (64–2048), `items_per_page` (1–500) и `home_group_ids` (список id групп, видимых на главной; `[]` — главная пустая) |
 | `GET /api/backups` | каталог копий, настройки хранения, когда следующая автоматическая |
 | `POST /api/backups` | копия сейчас; необязательное тело `{dir, keep}` → `201` |
 | `PUT /api/backups/settings` | `{dir, keep, auto_enabled, auto_time}` — хотя бы одно поле |
@@ -60,7 +60,10 @@
 | `DELETE /api/backups/{name}` | удалить архив, библиотеку не трогая |
 
 Значения, сохранённые через `PUT /api/settings`, хранятся в базе и имеют приоритет
-над переменными окружения.
+над переменными окружения. `home_group_ids` — это не настройка-число, а вид
+групп: `PUT` выставляет флаг `show_on_home` у перечисленных групп и снимает его
+у остальных. Неизвестный id или не список — `422`; проверка выполняется до
+записи, поэтому отклонённый запрос не меняет ни числа, ни группы.
 
 `GET /api/stats`:
 
@@ -167,12 +170,22 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 | `favorite` | `1` — только избранное |
 | `group`, `tag` | id; повторяется несколько раз |
 | `group_match`, `tag_match` | `any` (по умолчанию) \| `all` |
+| `home` | `all` — не ограничивать ленту группами главной страницы (по умолчанию лента ограничена) |
 | `model` | точное имя модели без учёта регистра |
 | `has_prompt` | `1` — только с непустым промптом |
 | `sort` | `created_desc` (default), `created_asc`, `updated_desc`, `updated_asc`, `title_asc`, `title_desc`, `id_desc` |
 | `limit`, `offset` | пагинация |
 
-Ответ: `{items, total, limit, offset, has_more, filters}`. Элемент ленты:
+Ответ: `{items, total, limit, offset, has_more, filters}`; в `filters` есть
+`home_only` — `true`, если лента ограничена группами главной страницы.
+
+Главная страница курируется: без `home=all` и без явного `?group=` /
+`/api/groups/{id}/items` видны только материалы отмеченных в настройках групп
+(`groups.show_on_home`). Отмечено ноль групп — лента пустая. Поиск, фильтр по
+типу и избранное сужают уже этот набор; избранное во фронтенде открывается с
+`home=all`.
+
+Элемент ленты:
 
 ```json
 {"id": 1042, "title": "Fox", "media_type": "image", "mime_type": "image/png",
@@ -230,7 +243,10 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 | `DELETE /api/groups/{id}` | `204`; материалы **не** удаляются |
 | `GET /api/groups/{id}/items` | лента группы с теми же фильтрами и пагинацией, что у `/api/items` |
 
-Строка группы: `{id, name, description, cover_media_id, cover_thumb_url, item_count, created_at}`.
+Строка группы: `{id, name, description, show_on_home, cover_media_id,
+cover_thumb_url, item_count, created_at, updated_at}`. `show_on_home` — участвует
+ли группа в ленте главной страницы; у новых групп флаг `0`, меняют его только
+настройки.
 
 ## Теги
 
