@@ -818,6 +818,7 @@ body.modal-open .main { overflow: hidden; }
   background: var(--rail-bg);
   border: 0;
   padding: var(--dialog-frame);
+  gap: var(--dialog-frame);
   border-radius: var(--panel-radius);
   box-shadow: var(--shadow-strong);
   overflow: hidden;
@@ -831,7 +832,7 @@ body.modal-open .main { overflow: hidden; }
 .viewer-stage {
   position: relative;
   background: color-mix(in srgb, var(--bg) 70%, black 30%);
-  border-radius: var(--dialog-inner-radius) 0 0 var(--dialog-inner-radius);
+  border-radius: var(--dialog-inner-radius);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -895,10 +896,18 @@ body.modal-open .main { overflow: hidden; }
   /* The shell used to be one flat surface; with a frame around it each half has
      to bring its own surface and the corners that close the panel. */
   background: var(--bg-elevated);
-  border-left: 1px solid var(--border);
-  border-radius: 0 var(--dialog-inner-radius) var(--dialog-inner-radius) 0;
+  border-radius: var(--dialog-inner-radius);
 }
-.viewer-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+/* No hairline under the title: the panel is closed the same way the dialog
+   header is, by the chrome itself, so the gutter and the band are one wall. */
+.viewer-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  background: var(--rail-bg);
+  border-radius: var(--dialog-inner-radius) var(--dialog-inner-radius) 0 0;
+}
 .viewer-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-counter { color: var(--text-muted); font-size: 0.82rem; white-space: nowrap; }
 .viewer-body {
@@ -1170,12 +1179,9 @@ body.modal-open .main { overflow: hidden; }
     height: var(--dialog-height);
     height: var(--dialog-height-dvh);
   }
-  .viewer-side {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-    border-radius: 0 0 var(--dialog-inner-radius) var(--dialog-inner-radius);
-  }
-  .viewer-stage { border-radius: var(--dialog-inner-radius) var(--dialog-inner-radius) 0 0; }
+  /* The chrome gutter between the halves does the separating here too, so the
+     stacked panel needs neither a seam nor its own corners. */
+  .viewer-side { border: 0; }
   .main { padding: 14px 12px 22px; border-radius: 0; }
   .footer { padding: 6px 12px; gap: 12px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }

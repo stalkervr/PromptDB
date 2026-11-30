@@ -468,21 +468,26 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("background: var(--rail-bg);", viewer)
         self.assertIn("padding: var(--dialog-frame);", viewer)
         self.assertIn("border-radius: var(--panel-radius);", viewer)
-        # A hairline inside the strip would draw a seam in the middle of the wall.
+        # The halves are separated by a strip of the wall, not by a drawn line.
+        self.assertIn("gap: var(--dialog-frame);", viewer)
         self.assertNotIn("border: 1px solid", viewer)
 
         stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage-scroll {")]
-        self.assertIn("border-radius: var(--dialog-inner-radius) 0 0 var(--dialog-inner-radius);", stage)
+        self.assertIn("border-radius: var(--dialog-inner-radius);", stage)
 
         side = css[css.index(".viewer-side {\n") : css.index(".viewer-head {")]
         self.assertIn("background: var(--bg-elevated);", side)
-        self.assertIn("border-radius: 0 var(--dialog-inner-radius) var(--dialog-inner-radius) 0;", side)
+        self.assertIn("border-radius: var(--dialog-inner-radius);", side)
+        self.assertNotIn("border-left", side)
 
-        # Stacked, the panel is cut across instead of down the middle.
-        self.assertIn(
-            ".viewer-stage { border-radius: var(--dialog-inner-radius) var(--dialog-inner-radius) 0 0; }",
-            css[css.index("@media (max-width: 900px) {") :],
-        )
+        head = css[css.index(".viewer-head {") : css.index(".viewer-head h2")]
+        self.assertIn("background: var(--rail-bg);", head)
+        self.assertNotIn("1px solid", head)
+
+        # Stacked, the same gutter runs across, so no seam reappears.
+        mobile = css[css.index("@media (max-width: 900px) {") :]
+        at = mobile.index(".viewer-side {")
+        self.assertNotIn("border-top", mobile[at : mobile.index("}", at)])
 
     def test_viewer_media_fits_the_stage_and_only_the_side_scrolls(self) -> None:
         # Auto grid rows let the parameter panel size the only row, so
