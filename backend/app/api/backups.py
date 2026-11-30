@@ -17,6 +17,7 @@ def register(app) -> None:
     app.router.add("GET", "/api/backups", listing)
     app.router.add("POST", "/api/backups", create_backup)
     app.router.add("PUT", "/api/backups/settings", put_settings)
+    app.router.add("POST", "/api/backups/restore", restore_backup)
     app.router.add("GET", "/api/backups/{name}/download", download)
     app.router.add("HEAD", "/api/backups/{name}/download", download)
     app.router.add("DELETE", "/api/backups/{name}", remove_backup)
@@ -55,6 +56,21 @@ def remove_backup(app, request, params) -> Response:
     with backups.library_lock(app):
         name = backups.remove(app, params["name"])
     return json_response({"removed": name, **backups.summary(app)})
+
+
+def restore_backup(app, request, params) -> Response:
+    """Replace the running library with an archived one, in place."""
+    name = fields.text_field(request.json(), "name", max_length=140, required=True)
+    with backups.library_lock(app):
+        result = backups.restore(app, name)
+        note_run(app, result["from"], "restored")
+        headers = {}
+        if app.auth.enabled:
+            # The sessions table came out of the archive with everything else, so
+            # the caller would otherwise be logged out mid-click.
+            token = app.sessions.issue(app.auth.username)
+            headers["Set-Cookie"] = app.sessions.cookie(token, secure=app.config.cookie_secure)
+    return json_response({**result, **backups.summary(app)}, headers=headers)
 
 
 def download(app, request, params) -> Response:

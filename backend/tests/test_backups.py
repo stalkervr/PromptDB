@@ -7,15 +7,15 @@ has to be readable by them and the other way round.
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
-import sys
 import tarfile
 import unittest
 from pathlib import Path
 
 from app import backups
-from tests.support import Client, LibraryTestCase, sample_jpeg, sample_png
+from tests.support import Client, LibraryTestCase, TempStorage, sample_jpeg, sample_png
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -175,13 +175,109 @@ class BackupCopyTests(LibraryTestCase):
         self.assertEqual(self.client.request("GET", "/api/backups/promptdb-nope.tar.gz/download").status, 404)
 
 
+class BackupRestoreTests(LibraryTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.put("/api/backups/settings", {"keep": 5, "auto_enabled": False})
+        self.first = self.create_item(sample_png(size=(300, 200)), title="arch", prompt="mountain lake", groups=["Trip"])
+        self.second = self.create_item(sample_jpeg(size=(200, 300)), title="badge", prompt="circle logo")
+        self.archive = self.client.post("/api/backups", {}).json()["archive"]["name"]
+
+    def test_the_library_comes_back_with_its_files(self) -> None:
+        for item in (self.first, self.second):
+            self.assertEqual(self.client.delete(f"/api/items/{item['id']}").status, 204)
+        self.assertEqual(self.client.json("GET", "/api/items")["total"], 0)
+
+        restored = self.client.post("/api/backups/restore", {"name": self.archive})
+        self.assertEqual(restored.status, 200, restored.text)
+        payload = restored.json()
+        self.assertEqual(payload["from"], self.archive)
+        self.assertEqual(payload["counts"]["media_items"], 2)
+        self.assertEqual(payload["counts"]["groups"], 1)
+
+        feed = self.client.json("GET", "/api/items")
+        self.assertEqual(feed["total"], 2)
+        titles = sorted(item["title"] for item in feed["items"])
+        self.assertEqual(titles, ["arch", "badge"])
+
+        # the originals were restored with the database, so the file is served again
+        restored_item = next(item for item in feed["items"] if item["title"] == "arch")
+        served = self.client.request("GET", restored_item["file_url"])
+        self.assertEqual(served.status, 200)
+        self.assertEqual(served.body[:2], b"\x89P")
+
+    def test_the_state_before_the_restore_is_kept(self) -> None:
+        self.client.delete(f"/api/items/{self.second['id']}")
+        payload = self.client.post("/api/backups/restore", {"name": self.archive}).json()
+
+        kept = self.app.config.data_dir.parent / payload["kept"]
+        self.assertTrue(kept.is_dir())
+        self.assertIn(".before-restore.", kept.name)
+        # the library as it was a second ago is one archive away, too
+        safety = self.app.config.backup_dir / payload["safety"]
+        self.assertTrue(safety.is_file())
+        self.assertIn("-before-restore", safety.name)
+        self.assertEqual(read_manifest(safety)["tables"]["media_items"], 1)
+
+    def test_an_archive_without_a_database_is_refused(self) -> None:
+        bogus = self.app.config.backup_dir / "promptdb-20200101-000000Z.tar.gz"
+        bogus.parent.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(bogus, "w:gz") as bundle:
+            bundle.addfile(tarfile.TarInfo("./manifest.json"), io.BytesIO(b"{}"))
+
+        response = self.client.post("/api/backups/restore", {"name": bogus.name})
+        self.assertEqual(response.status, 422, response.text)
+        self.assertIn("library.db", response.json()["error"]["message"])
+        self.assertEqual(self.client.json("GET", "/api/items")["total"], 2)
+
+    def test_a_corrupted_archive_leaves_the_library_alone(self) -> None:
+        broken = self.app.config.backup_dir / "promptdb-20200102-000000Z.tar.gz"
+        broken.write_bytes(b"\x1f\x8b this is not a tar archive")
+        response = self.client.post("/api/backups/restore", {"name": broken.name})
+        self.assertEqual(response.status, 422)
+        self.assertIn("cannot be read", response.json()["error"]["message"])
+        self.assertEqual(self.client.json("GET", "/api/items")["total"], 2)
+
+    def test_an_unknown_name_is_not_a_restore(self) -> None:
+        self.assertEqual(self.client.post("/api/backups/restore", {"name": "promptdb-nope.tar.gz"}).status, 404)
+        self.assertEqual(self.client.post("/api/backups/restore", {"name": "../../etc/passwd"}).status, 422)
+        self.assertEqual(self.client.post("/api/backups/restore", {}).status, 422)
+
+    def test_the_restored_library_still_answers_on_the_same_connection(self) -> None:
+        self.client.post("/api/backups/restore", {"name": self.archive})
+        self.assertEqual(self.client.json("GET", "/api/health")["status"], "ok")
+        stats = self.client.json("GET", "/api/stats")
+        self.assertEqual(stats["items"], 2)
+        self.assertEqual(stats["groups"], 1)
+
+
+class RestoreScopeTests(unittest.TestCase):
+    def test_a_restore_refuses_a_library_split_across_directories(self) -> None:
+        # An archive holds the data directory. When an operator has pointed the
+        # originals somewhere else, a copy cannot contain them, and putting only
+        # part of the library back would break the link between rows and files.
+        from dataclasses import replace
+
+        storage = TempStorage()
+        app = storage.app()
+        try:
+            name = Client(app).post("/api/backups", {}).json()["archive"]["name"]
+            app.config = replace(app.config, originals_dir=storage.root / "media")
+
+            response = Client(app).post("/api/backups/restore", {"name": name})
+            self.assertEqual(response.status, 422, response.text)
+            self.assertIn("scripts/restore.sh", response.json()["error"]["message"])
+            self.assertEqual(Client(app).json("GET", "/api/health")["status"], "ok")
+        finally:
+            app.db.close()
+            storage.cleanup()
+
+
 class BackupServiceRulesTests(unittest.TestCase):
     def test_only_one_copy_or_restore_runs_at_a_time(self) -> None:
         # The lock is not reentrant on purpose: a restore that also takes a safety
-        # copy holds it once, and any second writer is told to wait instead of
+        # copy holds it once, and any second writer is turned away instead of
         # interleaving with a half-written archive.
-        from tests.support import TempStorage
-
         storage = TempStorage()
         app = storage.app()
         try:

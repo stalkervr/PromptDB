@@ -344,6 +344,106 @@ def _touch_latest(out: Path, target: Path) -> None:
             pass
 
 
+# ------------------------------------------------------------------ restore
+def restore(app, name: str) -> dict:
+    """Put a copy back in place of the live library.
+
+    Nothing is destroyed: the archived database is unpacked and verified first,
+    the current state is snapshotted into the backup directory, the data
+    directory is moved next to itself, and only then is the restored content
+    promoted. Afterwards the database handles are reopened, so the running
+    server reads the restored library without a restart.
+    """
+    archive = archive_path(app, name)
+    _restore_covers_the_whole_library(app)
+
+    staging = Path(tempfile.mkdtemp(prefix="promptdb-restore."))
+    try:
+        _extract(archive, staging)
+        database = staging / DATABASE_NAME
+        if not database.is_file():
+            raise ValidationError("the archive has no library.db — is it a PromptDB backup?")
+        manifest = _read_manifest(staging / MANIFEST)
+        counts = _verify(database)
+
+        safety = create(app, suffix="-before-restore")
+        kept = _move_aside(app.config.data_dir, _label_of(archive.name))
+        _promote(staging, app.config.data_dir)
+        app.db.reopen()
+        app.db.migrate()
+        log.info("library restored from %s, previous state kept in %s", archive.name, kept.name)
+        return {"from": archive.name, "counts": counts, "manifest": manifest, "kept": kept.name, "safety": safety.name}
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _restore_covers_the_whole_library(app) -> None:
+    """A restore writes into the data directory only, so everything must live there."""
+    root = app.config.data_dir.resolve()
+    outside = []
+    for path in (
+        app.config.database_path,
+        app.config.originals_dir,
+        app.config.thumbnails_dir,
+        app.config.previews_dir,
+        app.config.uploads_dir,
+    ):
+        resolved = path.resolve()
+        if resolved != root and root not in resolved.parents:
+            outside.append(str(resolved))
+    if outside:
+        raise ValidationError(
+            "part of the library lives outside the data directory, so this restore would leave it stale: "
+            "use scripts/restore.sh instead (" + ", ".join(outside) + ")"
+        )
+
+
+def _extract(archive: Path, staging: Path) -> None:
+    try:
+        with tarfile.open(archive, "r:gz") as bundle:
+            bundle.extractall(staging, filter="data")
+    except (tarfile.TarError, OSError) as exc:
+        raise ValidationError(f"the archive cannot be read: {exc}") from None
+
+
+def _read_manifest(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _verify(database: Path) -> dict:
+    conn = sqlite3.connect(str(database))
+    try:
+        report = conn.execute("PRAGMA integrity_check").fetchone()
+        if not report or report[0] != "ok":
+            raise ValidationError(f"the archived database reports: {report}")
+        known = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        return {
+            table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] if table in known else 0
+            for table in COUNTED_TABLES
+        }
+    finally:
+        conn.close()
+
+
+def _move_aside(data_dir: Path, label: str) -> Path:
+    """The live directory keeps its name; its contents move next to it."""
+    kept = data_dir.parent / f"{data_dir.name}.before-restore.{label}"
+    if data_dir.exists():
+        os.replace(data_dir, kept)
+    return kept
+
+
+def _promote(staging: Path, data_dir: Path) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    for entry in staging.iterdir():
+        shutil.move(str(entry), str(data_dir / entry.name))
+
+
 @contextmanager
 def library_lock(app):
     """One copy or restore at a time — the manual button and the schedule share it."""
