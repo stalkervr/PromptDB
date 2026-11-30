@@ -110,11 +110,11 @@ class ItemsApiTest(LibraryTestCase):
     # ------------------------------------------------------------- read/list
     def test_feed_pagination_and_no_duplicates(self) -> None:
         created = [self.create_item(sample_png(size=(100 + index, 100)), title=f"item {index}") for index in range(7)]
-        first = self.client.json("GET", "/api/items?limit=5")
+        first = self.client.json("GET", "/api/items?limit=5&home=all")
         self.assertEqual(first["total"], 7)
         self.assertEqual(len(first["items"]), 5)
         self.assertTrue(first["has_more"])
-        second = self.client.json("GET", "/api/items?limit=5&offset=5")
+        second = self.client.json("GET", "/api/items?limit=5&offset=5&home=all")
         self.assertEqual(len(second["items"]), 2)
         self.assertFalse(second["has_more"])
         ids = [item["id"] for item in first["items"] + second["items"]]
@@ -124,23 +124,23 @@ class ItemsApiTest(LibraryTestCase):
     def test_sorting(self) -> None:
         self.create_item(sample_png(), title="banana")
         self.create_item(sample_png(), title="apple")
-        titles = [item["title"] for item in self.client.json("GET", "/api/items?sort=title_asc")["items"]]
+        titles = [item["title"] for item in self.client.json("GET", "/api/items?sort=title_asc&home=all")["items"]]
         self.assertEqual(titles, ["apple", "banana"])
-        self.assertEqual(titles[::-1], [item["title"] for item in self.client.json("GET", "/api/items?sort=title_desc")["items"]])
-        newest_first = self.client.json("GET", "/api/items?sort=created_desc")["items"]
-        oldest_first = self.client.json("GET", "/api/items?sort=created_asc")["items"]
+        self.assertEqual(titles[::-1], [item["title"] for item in self.client.json("GET", "/api/items?sort=title_desc&home=all")["items"]])
+        newest_first = self.client.json("GET", "/api/items?sort=created_desc&home=all")["items"]
+        oldest_first = self.client.json("GET", "/api/items?sort=created_asc&home=all")["items"]
         self.assertEqual(newest_first[0]["id"], oldest_first[-1]["id"])
-        self.assertEqual(self.client.get("/api/items?sort=nonsense").status, 400)
+        self.assertEqual(self.client.get("/api/items?sort=nonsense&home=all").status, 400)
 
     def test_type_and_prompt_filters(self) -> None:
         self.create_item(sample_png(), title="with prompt", prompt="keep this")
         self.create_item(sample_jpeg(), title="without prompt")
-        images_only = self.client.json("GET", "/api/items?type=image")
+        images_only = self.client.json("GET", "/api/items?type=image&home=all")
         self.assertEqual(images_only["total"], 2)
-        self.assertEqual(self.client.json("GET", "/api/items?type=video")["total"], 0)
-        with_prompt = self.client.json("GET", "/api/items?has_prompt=1")
+        self.assertEqual(self.client.json("GET", "/api/items?type=video&home=all")["total"], 0)
+        with_prompt = self.client.json("GET", "/api/items?has_prompt=1&home=all")
         self.assertEqual([item["title"] for item in with_prompt["items"]], ["with prompt"])
-        self.assertEqual(self.client.get("/api/items?type=bogus").status, 400)
+        self.assertEqual(self.client.get("/api/items?type=bogus&home=all").status, 400)
 
     # ---------------------------------------------------------------- search
     def test_search_covers_fields_tags_groups_and_models(self) -> None:
@@ -157,17 +157,17 @@ class ItemsApiTest(LibraryTestCase):
         expected = [item["id"]]
         for query in ("cyberpunk", "Neon", "rooftop", "blurry", "midnight-xl", "night", "CyberPunk"):
             with self.subTest(query=query):
-                payload = self.client.json("GET", f"/api/items?q={query}")
+                payload = self.client.json("GET", f"/api/items?home=all&q={query}")
                 self.assertEqual([entry["id"] for entry in payload["items"]], expected, query)
-        self.assertEqual(self.client.json("GET", "/api/items?q=nothing-matches-here")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?q=nothing-matches-here&home=all")["total"], 0)
 
     def test_search_prefix_matches(self) -> None:
         self.create_item(sample_png(), prompt="photosynthesis study")
-        self.assertEqual(self.client.json("GET", "/api/items?q=photosynth")["total"], 1)
+        self.assertEqual(self.client.json("GET", "/api/items?q=photosynth&home=all")["total"], 1)
 
     def test_search_quotes_do_not_break_the_query(self) -> None:
         self.create_item(sample_png(), prompt='a "quoted" phrase')
-        self.assertEqual(self.client.json("GET", "/api/items?q=quoted")["total"], 1)
+        self.assertEqual(self.client.json("GET", "/api/items?q=quoted&home=all")["total"], 1)
         self.assertEqual(self.client.get('/api/items?q=%22%29%20OR%20').status, 200)
 
     # --------------------------------------------------------------- grouping
@@ -175,19 +175,19 @@ class ItemsApiTest(LibraryTestCase):
         first = self.create_item(sample_png(), title="first", tags=["red"], groups=["Set A"])
         second = self.create_item(sample_png(), title="second", tags=["blue"], groups=["Set A", "Set B"])
         self.assertEqual(
-            [i["id"] for i in self.client.json("GET", "/api/items?group=Set%20A")["items"]],
+            [i["id"] for i in self.client.json("GET", "/api/items?group=Set%20A&home=all")["items"]],
             [second["id"], first["id"]],
         )
-        in_both = self.client.json("GET", "/api/items?group=Set%20A&group=Set%20B")
+        in_both = self.client.json("GET", "/api/items?group=Set%20A&group=Set%20B&home=all")
         self.assertEqual([item["id"] for item in in_both["items"]], [second["id"], first["id"]])
-        intersection = self.client.json("GET", "/api/items?group=Set%20A&group=Set%20B&group_match=all")
+        intersection = self.client.json("GET", "/api/items?group=Set%20A&group=Set%20B&group_match=all&home=all")
         self.assertEqual([item["id"] for item in intersection["items"]], [second["id"]])
-        tag_intersection = self.client.json("GET", "/api/items?tag=red&tag=blue&tag_match=all")
+        tag_intersection = self.client.json("GET", "/api/items?tag=red&tag=blue&tag_match=all&home=all")
         self.assertEqual(tag_intersection["total"], 0)
-        self.assertEqual(self.client.get("/api/items?group=Set%20A&group_match=maybe").status, 400)
-        by_tag = self.client.json("GET", "/api/items?tag=red")
+        self.assertEqual(self.client.get("/api/items?group=Set%20A&group_match=maybe&home=all").status, 400)
+        by_tag = self.client.json("GET", "/api/items?tag=red&home=all")
         self.assertEqual([item["id"] for item in by_tag["items"]], [first["id"]])
-        self.assertEqual(self.client.json("GET", "/api/items?tag=missing")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?tag=missing&home=all")["total"], 0)
 
     def test_item_starts_without_groups_or_tags(self) -> None:
         item = self.create_item(sample_png())
@@ -222,9 +222,9 @@ class ItemsApiTest(LibraryTestCase):
     def test_favorite_toggle_and_filter(self) -> None:
         item = self.create_item(sample_png())
         self.assertEqual(self.client.post(f"/api/items/{item['id']}/favorite", {}).json()["is_favorite"], True)
-        self.assertEqual(self.client.json("GET", "/api/items?favorite=1")["total"], 1)
+        self.assertEqual(self.client.json("GET", "/api/items?favorite=1&home=all")["total"], 1)
         self.assertEqual(self.client.post(f"/api/items/{item['id']}/favorite", {"is_favorite": False}).json()["is_favorite"], False)
-        self.assertEqual(self.client.json("GET", "/api/items?favorite=1")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?favorite=1&home=all")["total"], 0)
 
     def test_delete_removes_row_and_files(self) -> None:
         item = self.create_item(sample_png())
@@ -236,10 +236,10 @@ class ItemsApiTest(LibraryTestCase):
         self.assertEqual(list(self.storage.config.thumbnails_dir.iterdir()), [])
 
     def test_missing_item_is_404(self) -> None:
-        self.assertEqual(self.client.get("/api/items/9999").status, 404)
+        self.assertEqual(self.client.get("/api/items/9999?home=all").status, 404)
         self.assertEqual(self.client.patch("/api/items/9999", {"title": "x"}).status, 404)
         self.assertEqual(self.client.delete("/api/items/9999").status, 404)
-        self.assertEqual(self.client.get("/api/items/abc").status, 404)
+        self.assertEqual(self.client.get("/api/items/abc?home=all").status, 404)
 
     # -------------------------------------------------------- media delivery
     def test_file_delivery_headers_caching_and_range(self) -> None:
@@ -283,7 +283,7 @@ class ItemsApiTest(LibraryTestCase):
         item = self.create_item(sample_png(), title="durable", prompt="still here", tags=["keep"])
         self.app.db.close()
         reopened = Client(self.storage.app())
-        payload = reopened.json("GET", "/api/items?q=still")
+        payload = reopened.json("GET", "/api/items?q=still&home=all")
         self.assertEqual([entry["id"] for entry in payload["items"]], [item["id"]])
         detail = reopened.get(f"/api/items/{item['id']}").json()
         self.assertEqual(detail["title"], "durable")

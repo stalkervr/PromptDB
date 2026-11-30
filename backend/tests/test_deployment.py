@@ -29,6 +29,7 @@ def run(*argv: str) -> subprocess.CompletedProcess:
 
 
 class BackupRestoreTests(LibraryTestCase):
+    default_groups = False
     def setUp(self) -> None:
         super().setUp()
         self.first = self.create_item(sample_png(size=(300, 200)), title="arch", prompt="mountain lake", tags=["nature"], groups=["Trip"])

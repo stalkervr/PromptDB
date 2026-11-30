@@ -60,6 +60,7 @@ def _find_tag(db, value) -> sqlite3.Row | None:
 
 
 def create_group(db, name: str, description: str = "") -> sqlite3.Row:
+    """A group the user creates starts off the home page (spec: Settings decides)."""
     existing = db.query_one("SELECT id FROM groups WHERE name = ? COLLATE NOCASE", (name,))
     if existing:
         return existing
@@ -126,6 +127,19 @@ def update_group(db, group_id: int, *, name: str | None = None, description: str
         updates["cover_media_id"] = cover
     assignments = ", ".join(f"{key} = ?" for key in updates)
     db.execute(f"UPDATE groups SET {assignments} WHERE id = ?", (*updates.values(), group_id))
+
+
+def set_home_groups(db, group_ids: list[int]) -> list[int]:
+    """Make exactly these groups visible on the home page."""
+    wanted = sorted({int(value) for value in group_ids})
+    stamp = now_iso()
+    if wanted:
+        placeholders = ",".join("?" * len(wanted))
+        db.execute(f"UPDATE groups SET show_on_home = 0, updated_at = ? WHERE show_on_home = 1 AND id NOT IN ({placeholders})", (stamp, *wanted))
+        db.execute(f"UPDATE groups SET show_on_home = 1, updated_at = ? WHERE show_on_home = 0 AND id IN ({placeholders})", (stamp, *wanted))
+    else:
+        db.execute("UPDATE groups SET show_on_home = 0, updated_at = ? WHERE show_on_home = 1", (stamp,))
+    return wanted
 
 
 def delete_group(db, group_id: int) -> None:

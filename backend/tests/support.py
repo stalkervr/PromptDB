@@ -219,11 +219,17 @@ class LibraryTestCase(unittest.TestCase):
     """Shared fixtures: temp data dir, running app, authenticated client, item helpers."""
 
     config_overrides: dict[str, Any] = {}
+    #: a library is seeded with Persons / Environment / Style on the home page;
+    #: tests that count groups start without them and say so
+    default_groups = True
 
     def setUp(self) -> None:
         self.storage = TempStorage(**self.config_overrides)
         self.app = self.storage.app()
         self.client = Client(self.app)
+        if not self.default_groups:
+            for row in self.app.db.query("SELECT id FROM groups"):
+                self.app.db.execute("DELETE FROM groups WHERE id = ?", (row["id"],))
 
     def tearDown(self) -> None:
         self.app.db.close()

@@ -99,7 +99,7 @@ class LibraryJourneyTests(LibraryTestCase):
         seen: list[int] = []
         offset = 0
         while True:
-            page = self.client.json("GET", f"/api/items?offset={offset}")
+            page = self.client.json("GET", f"/api/items?home=all&offset={offset}")
             self.assertEqual(page["limit"], 2, "the configured page size is the default")
             seen.extend(item["id"] for item in page["items"])
             if not page["has_more"]:
@@ -123,7 +123,7 @@ class LibraryJourneyTests(LibraryTestCase):
         }
         for query, expected in cases.items():
             with self.subTest(query=query):
-                payload = self.client.json("GET", f"/api/items?{query}")
+                payload = self.client.json("GET", f"/api/items?home=all&{query}")
                 self.assertEqual([item["id"] for item in payload["items"]], expected, query)
 
     # ------------------------------------------------------------------- editing
@@ -134,18 +134,18 @@ class LibraryJourneyTests(LibraryTestCase):
         ).json()
         self.assertEqual(edited["prompt"], "an arctic fox under the aurora")
         self.assertEqual(edited["extra_parameters"], {"text": "hires fix, 1.5x"})
-        self.assertEqual(self.client.json("GET", "/api/items?q=aurora")["total"], 1)
-        self.assertEqual(self.client.json("GET", "/api/items?q=ultra")["total"], 0)
-        feed = self.client.json("GET", "/api/items?sort=updated_desc")["items"]
+        self.assertEqual(self.client.json("GET", "/api/items?q=aurora&home=all")["total"], 1)
+        self.assertEqual(self.client.json("GET", "/api/items?q=ultra&home=all")["total"], 0)
+        feed = self.client.json("GET", "/api/items?sort=updated_desc&home=all")["items"]
         self.assertEqual(feed[0]["id"], self.fox["id"])
 
     def test_favorite_roundtrip(self) -> None:
         self.assertTrue(self.fox["is_favorite"])
         toggled = self.client.post(f"/api/items/{self.fox['id']}/favorite", {"is_favorite": False}).json()
         self.assertFalse(toggled["is_favorite"])
-        self.assertEqual(self.client.json("GET", "/api/items?favorite=1")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?favorite=1&home=all")["total"], 0)
         self.client.post(f"/api/items/{self.badge['id']}/favorite", {"is_favorite": True})
-        self.assertEqual([item["id"] for item in self.client.json("GET", "/api/items?favorite=1")["items"]], [self.badge["id"]])
+        self.assertEqual([item["id"] for item in self.client.json("GET", "/api/items?favorite=1&home=all")["items"]], [self.badge["id"]])
 
     # --------------------------------------------------------------- organization
     def test_group_panel_listing_cover_and_membership(self) -> None:
@@ -185,13 +185,13 @@ class LibraryJourneyTests(LibraryTestCase):
         self.assertEqual(removed.status, 204)
         remaining = self.client.json("GET", "/api/tags?limit=500")["tags"]
         self.assertEqual([tag["name"] for tag in remaining], ["logo", "snow"])
-        self.assertEqual(self.client.json("GET", "/api/items?tag=Animals")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?tag=Animals&home=all")["total"], 0)
 
     def test_stats_describe_the_library(self) -> None:
         stats = self.client.json("GET", "/api/stats")
         self.assertEqual(
             {key: stats[key] for key in ("items", "images", "videos", "favorites", "with_prompt", "groups", "tags")},
-            {"items": 3, "images": 2, "videos": 1, "favorites": 1, "with_prompt": 1, "groups": 1, "tags": 3},
+            {"items": 3, "images": 2, "videos": 1, "favorites": 1, "with_prompt": 1, "groups": 4, "tags": 3},
         )
         kinds = stats["storage"]["kinds"]
         self.assertEqual(kinds["originals"]["files"], 3)
@@ -213,19 +213,19 @@ class LibraryJourneyTests(LibraryTestCase):
         self.assertEqual(stats["items"], 2)
         logo = [tag for tag in self.client.json("GET", "/api/tags?q=logo")["tags"] if tag["name"] == "logo"]
         self.assertEqual(logo[0]["count"], 0, "the tag survives with a zero counter until it is deleted")
-        self.assertEqual(self.client.json("GET", "/api/items?q=Badge")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?q=Badge&home=all")["total"], 0)
 
     # ------------------------------------------------------------------ restart
     def test_settings_and_library_survive_a_restart(self) -> None:
         saved = self.client.put("/api/settings", {"items_per_page": 3, "thumbnail_max_edge": 128}).json()
         self.assertEqual((saved["items_per_page"], saved["thumbnail_max_edge"]), (3, 128))
-        self.assertEqual(self.client.json("GET", "/api/items")["limit"], 3)
+        self.assertEqual(self.client.json("GET", "/api/items?home=all")["limit"], 3)
 
         self.app.db.close()
         reopened = Client(self.storage.app())
         settings = reopened.json("GET", "/api/settings")
         self.assertEqual((settings["items_per_page"], settings["thumbnail_max_edge"]), (3, 128))
-        feed = reopened.json("GET", "/api/items?sort=created_asc")
+        feed = reopened.json("GET", "/api/items?sort=created_asc&home=all")
         self.assertEqual([item["id"] for item in feed["items"]], [self.fox["id"], self.badge["id"], self.clip["id"]])
         detail = reopened.get(f"/api/items/{self.fox['id']}").json()
         self.assertEqual(detail["prompt"], "a red fox in the snow, ultra detailed")

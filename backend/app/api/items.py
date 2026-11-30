@@ -56,6 +56,7 @@ def feed_response(app, request, filters: Filters) -> Response:
                 "tag_ids": filters.tag_ids,
                 "model_name": filters.model_name,
                 "sort": filters.sort,
+                "home_only": filters.home_group_ids is not None,
             },
         }
     )
@@ -83,8 +84,23 @@ def filters_from_request(app, request, *, force_group: int | None = None, force_
         model_name=(request.query("model") or None),
         with_prompt_only=request.query("has_prompt") in ("1", "true", "yes"),
         sort=sort,
+        home_group_ids=_home_scope(app, request, force_group=force_group, force_tag=force_tag),
         match_nothing=_requested_but_unresolved(app, request, skip_group=force_group, skip_tag=force_tag),
     )
+
+
+def _home_scope(app, request, *, force_group: int | None, force_tag: int | None) -> list[int] | None:
+    """Limit the feed to the groups picked for the home page (Settings → Home page).
+
+    Navigating somewhere on purpose keeps everything visible: a group/tag
+    listing, or an explicit ``?group=`` filter. ``?home=all`` is how the
+    Favorites page asks for the whole library.
+    """
+    if (request.query("home") or "").strip().lower() in ("all", "any", "off", "0"):
+        return None
+    if force_group is not None or force_tag is not None or request.query_list("group"):
+        return None
+    return queries.visible_group_ids(app.db)
 
 
 def _requested_but_unresolved(app, request, *, skip_group: int | None = None, skip_tag: int | None = None) -> bool:

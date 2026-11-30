@@ -26,7 +26,7 @@ class SearchBoundaryTests(LibraryTestCase):
         )
 
     def ids(self, query: str) -> list[int]:
-        return [item["id"] for item in self.client.json("GET", f"/api/items?q={quote(query)}")["items"]]
+        return [item["id"] for item in self.client.json("GET", f"/api/items?home=all&q={quote(query)}")["items"]]
 
     def test_like_fallback_still_finds_substrings(self) -> None:
         self.app.db._fts_enabled = False
@@ -45,7 +45,7 @@ class SearchBoundaryTests(LibraryTestCase):
         self.app.db._fts_enabled = True
         for query in ("%_", "()", "-", "*", "^", ":"):
             with self.subTest(query=query):
-                self.assertEqual(self.client.get(f"/api/items?q={quote(query)}").status, 200)
+                self.assertEqual(self.client.get(f"/api/items?home=all&q={quote(query)}").status, 200)
 
     def test_non_latin_text_is_searchable(self) -> None:
         for query in ("космическая", "станция"):
@@ -55,7 +55,7 @@ class SearchBoundaryTests(LibraryTestCase):
     def test_search_never_returns_a_row_twice(self) -> None:
         # the search block ORs several EXISTS clauses; a row matching many of
         # them must still appear exactly once
-        payload = self.client.json("GET", "/api/items?q=station")
+        payload = self.client.json("GET", "/api/items?q=station&home=all")
         self.assertEqual(payload["total"], 1)
         self.assertEqual(len(payload["items"]), 1)
 
@@ -63,15 +63,15 @@ class SearchBoundaryTests(LibraryTestCase):
         self.create_item(sample_jpeg(), title="station badge", prompt="orbital", tags=["space"])
         self.client.post(f"/api/items/{self.item['id']}/favorite", {"is_favorite": True})
 
-        both = self.client.json("GET", "/api/items?q=station&type=video")
+        both = self.client.json("GET", "/api/items?q=station&type=video&home=all")
         self.assertEqual(both["total"], 0)
-        images = self.client.json("GET", "/api/items?q=station&type=image")
+        images = self.client.json("GET", "/api/items?q=station&type=image&home=all")
         self.assertEqual(images["total"], 2)
-        favorites = self.client.json("GET", "/api/items?q=station&favorite=1")
+        favorites = self.client.json("GET", "/api/items?q=station&favorite=1&home=all")
         self.assertEqual([item["id"] for item in favorites["items"]], [self.item["id"]])
-        by_model = self.client.json("GET", "/api/items?q=station&model=model_xl")
+        by_model = self.client.json("GET", "/api/items?q=station&model=model_xl&home=all")
         self.assertEqual([item["id"] for item in by_model["items"]], [self.item["id"]])
-        without_prompt = self.client.json("GET", "/api/items?q=station&has_prompt=1")
+        without_prompt = self.client.json("GET", "/api/items?q=station&has_prompt=1&home=all")
         self.assertEqual(without_prompt["total"], 2)
         self.assertEqual(
             by_model["filters"],
@@ -83,12 +83,13 @@ class SearchBoundaryTests(LibraryTestCase):
                 "tag_ids": [],
                 "model_name": "model_xl",
                 "sort": "created_desc",
+                "home_only": False,
             },
         )
 
     def test_blank_search_is_ignored(self) -> None:
-        self.assertEqual(self.client.json("GET", "/api/items?q=")["total"], 1)
-        self.assertEqual(self.client.json("GET", "/api/items?q=%20%20")["total"], 1)
+        self.assertEqual(self.client.json("GET", "/api/items?q=&home=all")["total"], 1)
+        self.assertEqual(self.client.json("GET", "/api/items?q=%20%20&home=all")["total"], 1)
 
 
 class PagingBoundaryTests(LibraryTestCase):
@@ -100,37 +101,37 @@ class PagingBoundaryTests(LibraryTestCase):
     def test_out_of_range_paging_arguments_are_rejected(self) -> None:
         for query in ("limit=0", "limit=501", "limit=many", "offset=-1", "limit=1.5"):
             with self.subTest(query=query):
-                self.assertEqual(self.client.get(f"/api/items?{query}").status, 400)
+                self.assertEqual(self.client.get(f"/api/items?home=all&{query}").status, 400)
 
     def test_offset_past_the_end_is_empty_but_still_reports_total(self) -> None:
-        payload = self.client.json("GET", "/api/items?limit=10&offset=400")
+        payload = self.client.json("GET", "/api/items?limit=10&offset=400&home=all")
         self.assertEqual(payload["items"], [])
         self.assertEqual(payload["total"], 5)
         self.assertFalse(payload["has_more"])
 
     def test_page_size_follows_the_saved_setting(self) -> None:
-        self.assertEqual(self.client.json("GET", "/api/items")["limit"], 10)
+        self.assertEqual(self.client.json("GET", "/api/items?home=all")["limit"], 10)
         self.client.put("/api/settings", {"items_per_page": 2})
-        page = self.client.json("GET", "/api/items")
+        page = self.client.json("GET", "/api/items?home=all")
         self.assertEqual(page["limit"], 2)
         self.assertEqual(len(page["items"]), 2)
         self.assertTrue(page["has_more"])
         # an explicit limit still wins over the stored preference
-        self.assertEqual(self.client.json("GET", "/api/items?limit=4")["limit"], 4)
+        self.assertEqual(self.client.json("GET", "/api/items?limit=4&home=all")["limit"], 4)
 
     def test_timestamps_are_distinct_and_sortable(self) -> None:
-        created = self.client.json("GET", "/api/items?sort=created_asc")["items"]
+        created = self.client.json("GET", "/api/items?sort=created_asc&home=all")["items"]
         stamps = [item["created_at"] for item in created]
         self.assertEqual(stamps, sorted(stamps))
         self.assertEqual(len(set(stamps)), 5, "a bulk import must not collapse rows onto one timestamp")
 
     def test_updated_sort_follows_edits(self) -> None:
-        items = self.client.json("GET", "/api/items?sort=created_desc")["items"]
+        items = self.client.json("GET", "/api/items?sort=created_desc&home=all")["items"]
         oldest = items[-1]
         self.client.patch(f"/api/items/{oldest['id']}", {"title": "touched"})
-        newest_first = self.client.json("GET", "/api/items?sort=updated_desc")["items"]
+        newest_first = self.client.json("GET", "/api/items?sort=updated_desc&home=all")["items"]
         self.assertEqual(newest_first[0]["id"], oldest["id"])
-        self.assertEqual(self.client.json("GET", "/api/items?sort=id_desc")["items"][0]["id"], items[0]["id"])
+        self.assertEqual(self.client.json("GET", "/api/items?sort=id_desc&home=all")["items"][0]["id"], items[0]["id"])
         self.assertEqual(len({item["id"] for item in newest_first}), 5)
 
 
@@ -144,6 +145,6 @@ class CacheKeyTests(LibraryTestCase):
         self.assertTrue(first["thumb_url"].startswith(f"/api/items/{item['id']}/thumb?v="))
         self.assertNotEqual(first["thumb_url"], renamed["thumb_url"])
         self.assertEqual(
-            self.client.json("GET", "/api/items")["items"][0]["thumb_url"],
+            self.client.json("GET", "/api/items?home=all")["items"][0]["thumb_url"],
             renamed["thumb_url"],
         )

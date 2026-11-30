@@ -32,6 +32,9 @@ class Filters:
     model_name: str | None = None
     with_prompt_only: bool = False
     sort: str = "created_desc"
+    #: home page curation: only these groups are on the home feed; None keeps
+    #: every material (an explicit group filter, a group/tag listing, ?home=all)
+    home_group_ids: list[int] | None = None
     #: a filter was requested but resolved to nothing (e.g. unknown tag name)
     match_nothing: bool = False
 
@@ -99,6 +102,13 @@ class FeedQuery:
             params["model_name"] = filters.model_name
         if filters.group_ids:
             clauses.extend(_link_clauses("media_groups", "group_id", filters.group_ids, "group", filters.group_match, params))
+        if filters.home_group_ids is not None:
+            # The home page shows the materials of the groups picked in Settings;
+            # an empty selection means an empty home page.
+            if not filters.home_group_ids:
+                clauses.append("1 = 0")
+            else:
+                clauses.extend(_link_clauses("media_groups", "group_id", filters.home_group_ids, "home", "any", params))
         if filters.tag_ids:
             clauses.extend(_link_clauses("media_tags", "tag_id", filters.tag_ids, "tag", filters.tag_match, params))
 
@@ -234,7 +244,7 @@ TAG_SORTS = {
 }
 
 _GROUP_SELECT = """
-    SELECT g.id, g.name, g.description, g.created_at, g.updated_at,
+    SELECT g.id, g.name, g.description, g.show_on_home, g.created_at, g.updated_at,
            COALESCE(g.cover_media_id, (
                SELECT mg.media_id FROM media_groups mg JOIN media_items mi ON mi.id = mg.media_id
                WHERE mg.group_id = g.id ORDER BY mi.created_at DESC, mi.id DESC LIMIT 1
@@ -242,6 +252,11 @@ _GROUP_SELECT = """
            (SELECT COUNT(*) FROM media_groups mg WHERE mg.group_id = g.id) AS item_count
     FROM groups g
 """
+
+
+def visible_group_ids(db) -> list[int]:
+    """Groups the home feed is limited to (Settings → Home page)."""
+    return [int(row["id"]) for row in db.query("SELECT id FROM groups WHERE show_on_home = 1 ORDER BY id")]
 
 
 def group_list(db, limit: int = 200, offset: int = 0, *, search: str = "", sort: str = "name") -> tuple[list[dict], int]:

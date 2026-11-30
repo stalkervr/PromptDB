@@ -6,7 +6,7 @@ Handler signature across the whole API: ``handler(app, request, params)``.
 from __future__ import annotations
 
 from ..auth import SESSION_COOKIE
-from .. import __version__, fields
+from .. import __version__, fields, queries, relations
 from ..db import now_iso
 from ..errors import BadRequest, Unauthorized, ValidationError
 from ..web.response import Response, json_response
@@ -15,6 +15,9 @@ EDITABLE_SETTINGS = {
     "thumbnail_max_edge": (64, 2048),
     "items_per_page": (1, 500),
 }
+
+#: which groups the home feed shows; stored as groups.show_on_home
+HOME_GROUPS_KEY = "home_group_ids"
 
 
 def register(app) -> None:
@@ -97,10 +100,14 @@ def get_settings(app, request, params) -> Response:
 
 
 def put_settings(app, request, params) -> Response:
+    """Save settings; every value is checked before anything is written."""
     payload = request.json()
     keys = [key for key in EDITABLE_SETTINGS if key in payload]
-    if not keys:
+    wants_groups = HOME_GROUPS_KEY in payload
+    if not keys and not wants_groups:
         raise BadRequest("no editable settings provided")
+
+    numbers: dict[str, int] = {}
     for key in keys:
         minimum, maximum = EDITABLE_SETTINGS[key]
         try:
@@ -109,8 +116,31 @@ def put_settings(app, request, params) -> Response:
             raise ValidationError(f"{key} must be an integer") from None
         if not minimum <= value <= maximum:
             raise ValidationError(f"{key} must be between {minimum} and {maximum}")
+        numbers[key] = value
+    group_ids = _home_group_ids(app, payload[HOME_GROUPS_KEY]) if wants_groups else None
+
+    for key, value in numbers.items():
         app.db.set_setting(key, str(value))
+    if group_ids is not None:
+        with app.db.transaction():
+            relations.set_home_groups(app.db, group_ids)
     return json_response(settings_payload(app))
+
+
+def _home_group_ids(app, value) -> list[int]:
+    if not isinstance(value, list):
+        raise ValidationError("home_group_ids must be a list of group ids")
+    ids: set[int] = set()
+    for entry in value:
+        try:
+            ids.add(int(entry))
+        except (TypeError, ValueError):
+            raise ValidationError(f"home_group_ids must be group ids, not {entry!r}") from None
+    known = {int(row["id"]) for row in app.db.query("SELECT id FROM groups")}
+    unknown = sorted(ids - known)
+    if unknown:
+        raise ValidationError(f"no such group: {', '.join(str(item) for item in unknown)}")
+    return sorted(ids)
 
 
 def settings_payload(app) -> dict:
@@ -119,6 +149,7 @@ def settings_payload(app) -> dict:
         "thumbnail_max_edge": int(stored.get("thumbnail_max_edge", app.config.thumbnail_max_edge)),
         "items_per_page": int(stored.get("items_per_page", app.config.items_per_page)),
         "max_upload_mb": app.config.max_upload_mb,
+        "home_group_ids": queries.visible_group_ids(app.db),
         "auth_enabled": app.auth.enabled,
         "username": app.config.username if app.auth.enabled else None,
         "version": __version__,

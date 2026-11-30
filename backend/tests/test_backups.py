@@ -35,6 +35,7 @@ def read_manifest(archive: Path) -> dict:
 
 
 class BackupCopyTests(LibraryTestCase):
+    default_groups = False
     def setUp(self) -> None:
         super().setUp()
         self.client.put("/api/backups/settings", {"keep": 5, "auto_enabled": False})
@@ -202,6 +203,7 @@ class BackupCopyTests(LibraryTestCase):
 
 
 class BackupRestoreTests(LibraryTestCase):
+    default_groups = False
     def setUp(self) -> None:
         super().setUp()
         self.client.put("/api/backups/settings", {"keep": 5, "auto_enabled": False})
@@ -212,7 +214,7 @@ class BackupRestoreTests(LibraryTestCase):
     def test_the_library_comes_back_with_its_files(self) -> None:
         for item in (self.first, self.second):
             self.assertEqual(self.client.delete(f"/api/items/{item['id']}").status, 204)
-        self.assertEqual(self.client.json("GET", "/api/items")["total"], 0)
+        self.assertEqual(self.client.json("GET", "/api/items?home=all")["total"], 0)
 
         restored = self.client.post("/api/backups/restore", {"name": self.archive})
         self.assertEqual(restored.status, 200, restored.text)
@@ -221,7 +223,7 @@ class BackupRestoreTests(LibraryTestCase):
         self.assertEqual(payload["counts"]["media_items"], 2)
         self.assertEqual(payload["counts"]["groups"], 1)
 
-        feed = self.client.json("GET", "/api/items")
+        feed = self.client.json("GET", "/api/items?home=all")
         self.assertEqual(feed["total"], 2)
         titles = sorted(item["title"] for item in feed["items"])
         self.assertEqual(titles, ["arch", "badge"])
@@ -254,7 +256,7 @@ class BackupRestoreTests(LibraryTestCase):
         response = self.client.post("/api/backups/restore", {"name": bogus.name})
         self.assertEqual(response.status, 422, response.text)
         self.assertIn("library.db", response.json()["error"]["message"])
-        self.assertEqual(self.client.json("GET", "/api/items")["total"], 2)
+        self.assertEqual(self.client.json("GET", "/api/items?home=all")["total"], 2)
 
     def test_a_corrupted_archive_leaves_the_library_alone(self) -> None:
         broken = self.app.config.backup_dir / "promptdb-20200102-000000Z.tar.gz"
@@ -262,7 +264,7 @@ class BackupRestoreTests(LibraryTestCase):
         response = self.client.post("/api/backups/restore", {"name": broken.name})
         self.assertEqual(response.status, 422)
         self.assertIn("cannot be read", response.json()["error"]["message"])
-        self.assertEqual(self.client.json("GET", "/api/items")["total"], 2)
+        self.assertEqual(self.client.json("GET", "/api/items?home=all")["total"], 2)
 
     def test_an_unknown_name_is_not_a_restore(self) -> None:
         self.assertEqual(self.client.post("/api/backups/restore", {"name": "promptdb-nope.tar.gz"}).status, 404)

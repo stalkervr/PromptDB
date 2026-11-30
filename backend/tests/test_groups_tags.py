@@ -8,6 +8,7 @@ from .support import LibraryTestCase, sample_jpeg, sample_png
 
 
 class GroupsApiTest(LibraryTestCase):
+    default_groups = False
     def test_group_crud_roundtrip(self) -> None:
         item = self.create_item(sample_png(), title="first")
         created = self.client.post("/api/groups", {"name": "Wallpapers", "description": "desktop set"}).json()
@@ -150,7 +151,7 @@ class TagsApiTest(LibraryTestCase):
         self.assertEqual(merged["id"], first["id"])
         self.assertEqual(merged["count"], 3)
         self.assertEqual(self.client.get(f"/api/tags/{second['id']}").status, 404)
-        self.assertEqual(self.client.json("GET", "/api/items?tag=cat")["total"], 3)
+        self.assertEqual(self.client.json("GET", "/api/items?tag=cat&home=all")["total"], 3)
 
     def test_explicit_merge_into(self) -> None:
         source = self.client.post("/api/tags", {"name": "tmp"}).json()
@@ -188,6 +189,7 @@ class TagsApiTest(LibraryTestCase):
 
 
 class StatsTest(LibraryTestCase):
+    default_groups = False
     def test_stats_report_counts_and_storage_usage(self) -> None:
         item = self.create_item(sample_png(), title="counted", prompt="yes", is_favorite=True, groups=["G"], tags=["t"])
         stats = self.client.json("GET", "/api/stats")
