@@ -178,6 +178,10 @@ a:hover { text-decoration: underline; }
 .nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
 .nav-item .count { margin-left: auto; font-size: 0.8rem; color: var(--text-muted); }
 
+/* Settings is not one of the library views, so it leaves the primary list and
+   stays at the bottom of the panel, where the panel itself does not grow. */
+.nav-foot { margin-top: auto; }
+
 /* ------------------------------------------------------------------- footer
    The counters used to sit at the foot of the sidebar, where a long feed pushed
    them out of view. They now have their own shell row, which stays put exactly

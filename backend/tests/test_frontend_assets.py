@@ -172,6 +172,25 @@ class ModuleContractTests(unittest.TestCase):
         mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
         self.assertIn('"topbar" "main" "footer"', mobile)
 
+    def test_settings_entry_stays_at_the_bottom_of_the_sidebar(self) -> None:
+        # Settings is not a library view: it leaves the primary list and is
+        # pinned to the foot of the panel, which needs its own nav block.
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        primary = html[html.index('<nav class="nav" id="nav"') : html.index('id="nav-foot"')]
+        self.assertNotIn('href="#/settings"', primary)
+        self.assertIn('aria-label="Preferences"', html)
+
+        foot = html[html.index('id="nav-foot"') : html.index("</aside>")]
+        self.assertIn('href="#/settings"', foot)
+
+        source = self.modules()["main.js"]
+        self.assertIn('els.sidebar.querySelectorAll(".nav-item")', source)
+        self.assertIn("els.sidebar.querySelector(`[href=", source)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        block = css[css.index(".nav-foot {") : css.index(".nav-foot {") + 120]
+        self.assertIn("margin-top: auto;", block)
+
     def test_collapsed_upload_fields_stay_reachable(self) -> None:
         # The upload form is taller than the viewport, so a block that opens at
         # its bottom is invisible unless the dialog fits the screen and the new

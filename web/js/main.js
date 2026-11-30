@@ -15,7 +15,6 @@ import { isUploadFormOpen, openUploadForm } from "./upload.js";
 
 const els = {
   sidebar: document.getElementById("sidebar"),
-  nav: document.getElementById("nav"),
   footer: document.getElementById("app-footer"),
   stats: document.getElementById("footer-stats"),
   menuToggle: document.getElementById("menu-toggle"),
@@ -158,7 +157,7 @@ function documentTitle(route) {
 
 function setActiveNav(route) {
   const path = route.path || "/";
-  for (const link of els.nav.querySelectorAll(".nav-item")) {
+  for (const link of els.sidebar.querySelectorAll(".nav-item")) {
     const href = link.getAttribute("href").replace(/^#/, "");
     const active = href === path || (href !== "/" && path.startsWith(href)) || route.name === "item";
     link.classList.toggle("is-active", active);
@@ -367,7 +366,7 @@ function renderStats() {
 }
 
 function navCount(href, value) {
-  const link = els.nav.querySelector(`[href="${href}"]`);
+  const link = els.sidebar.querySelector(`[href="${href}"]`);
   if (!link) return;
   const existing = link.querySelector(".count");
   if (existing) existing.remove();
