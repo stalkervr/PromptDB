@@ -113,6 +113,7 @@ function applyDetail(detail) {
 // ------------------------------------------------------------------ media side
 function stageNode(item) {
   const stage = el("div", { class: "viewer-stage" });
+  const scroll = el("div", { class: "viewer-stage-scroll" });
   let zoomTarget = null;
 
   if (item.media_type === "video") {
@@ -120,15 +121,19 @@ function stageNode(item) {
     const poster = item.preview_url || item.thumb_url;
     if (poster) video.setAttribute("poster", poster);
     if (item.width && item.height) video.style.aspectRatio = `${item.width} / ${item.height}`;
-    stage.append(video);
+    scroll.append(video);
   } else {
     const image = el("img", { src: cacheBusted(item.file_url, item.updated_at), alt: item.title || `Material ${item.id}`, decoding: "async" });
     if (item.width && item.height) image.style.aspectRatio = `${item.width} / ${item.height}`;
     image.addEventListener("click", () => toggleZoom(stage, image));
-    stage.append(image);
+    scroll.append(image);
     zoomTarget = image;
   }
 
+  // The controls are a sibling of the scroll box: inside it, an absolutely
+  // positioned overlay slides away with zoomed media instead of holding the
+  // stage edge.
+  stage.append(scroll);
   stage.append(
     el("div", { class: "viewer-stage-bar" }, [
       navButton("left", "Previous material", () => step(-1)),

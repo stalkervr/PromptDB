@@ -697,6 +697,14 @@ body.modal-open .main { overflow: hidden; }
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.viewer-stage-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   min-width: 0;
   min-height: 0;
@@ -716,7 +724,7 @@ body.modal-open .main { overflow: hidden; }
   display: block;
   object-fit: contain;
 }
-.viewer-stage.is-zoomed {
+.viewer-stage.is-zoomed .viewer-stage-scroll {
   overflow: auto;
   align-items: start;
   justify-items: start;

@@ -206,8 +206,10 @@ class ModuleContractTests(unittest.TestCase):
         # percentage cap into a no-op and clips portrait media instead of fitting.
         self.assertIn("grid-template-columns: minmax(0, 1fr);", track)
         self.assertIn("grid-template-rows: minmax(0, 1fr);", track)
-        media = stage[stage.index(".viewer-stage img") : stage.index(".viewer-stage.is-zoomed {")]
-        zoom = stage[stage.index(".viewer-stage.is-zoomed {") :]
+        media = stage[stage.index(".viewer-stage img") : stage.index(".viewer-stage.is-zoomed")]
+        zoom = stage[stage.index(".viewer-stage.is-zoomed") :]
+        self.assertIn(".viewer-stage.is-zoomed .viewer-stage-scroll {", zoom)
+        self.assertNotIn(".viewer-stage.is-zoomed {", css)
         self.assertIn("overflow: auto;", zoom)
         self.assertIn("align-items: start;", zoom)
         self.assertIn("justify-items: start;", zoom)
@@ -225,6 +227,24 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("flex: 1", body)
         self.assertIn("min-height: 0", body)
         self.assertIn("overflow: auto", body)
+
+    def test_stage_controls_stay_put_while_zoomed(self) -> None:
+        # An absolutely positioned overlay inside the scrolling box travels with
+        # the zoomed media, so the nav/zoom/download bar drifts off the stage.
+        source = self.modules()["viewer.js"]
+        self.assertIn('const scroll = el("div", { class: "viewer-stage-scroll" })', source)
+        for tag in ("image", "video"):
+            self.assertIn(f"scroll.append({tag});", source)
+            self.assertNotIn(f"stage.append({tag});", source)
+        self.assertIn("stage.append(scroll);", source)
+        bar = source[source.index('el("div", { class: "viewer-stage-bar" }') :]
+        self.assertIn("return stage;", bar)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage img")]
+        self.assertIn("overflow: hidden;", stage)
+        bar = css[css.index(".viewer-stage-bar {") : css.index(".viewer-stage-bar .icon-button")]
+        self.assertIn("position: absolute;", bar)
 
     def test_dialogs_are_a_quarter_smaller_than_the_first_cut(self) -> None:
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
