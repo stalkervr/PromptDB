@@ -11,7 +11,10 @@ import io
 import json
 import subprocess
 import tarfile
+import time
 import unittest
+from dataclasses import replace
+from datetime import date, datetime
 from pathlib import Path
 
 from app import backups
@@ -271,6 +274,86 @@ class RestoreScopeTests(unittest.TestCase):
         finally:
             app.db.close()
             storage.cleanup()
+
+
+class BackupScheduleTests(LibraryTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.client.put("/api/backups/settings", {"keep": 5, "auto_enabled": True, "auto_time": "00:00"})
+        self.create_item(sample_png(size=(240, 160)), title="sched", prompt="night sky")
+        self.watchdog = backups.Watchdog(self.app, interval=0.05)
+
+    def names(self) -> list[str]:
+        return [archive["name"] for archive in self.client.json("GET", "/api/backups")["archives"]]
+
+    def test_one_copy_per_local_day(self) -> None:
+        morning = datetime(2026, 11, 30, 9, 0)
+        self.assertEqual(backups.due(self.app, morning), date(2026, 11, 30))
+
+        self.assertTrue(self.watchdog.tick(morning))
+        self.assertIsNone(backups.due(self.app, morning))
+        self.assertIsNone(self.watchdog.tick(datetime(2026, 11, 30, 23, 59)))
+        self.assertEqual(len(self.names()), 1, "starting late must not run twice for one day")
+
+        self.assertTrue(self.watchdog.tick(datetime(2026, 12, 1, 0, 1)))
+        self.assertEqual(len(self.names()), 2)
+
+    def test_the_scheduled_moment_has_to_arrive_first(self) -> None:
+        self.client.put("/api/backups/settings", {"auto_time": "23:30"})
+        self.assertIsNone(backups.due(self.app, datetime(2026, 11, 30, 23, 29)))
+        self.assertEqual(backups.due(self.app, datetime(2026, 11, 30, 23, 30)), date(2026, 11, 30))
+        self.assertEqual(self.client.json("GET", "/api/backups")["next_run"], "2026-11-30")
+
+    def test_the_schedule_can_be_turned_off(self) -> None:
+        self.client.put("/api/backups/settings", {"auto_enabled": False})
+        self.assertIsNone(backups.due(self.app, datetime(2026, 11, 30, 23, 59)))
+        self.assertIsNone(self.watchdog.tick(datetime(2026, 11, 30, 23, 59)))
+        self.assertEqual(self.names(), [])
+        self.assertEqual(self.client.json("GET", "/api/backups")["next_run"], "")
+
+    def test_the_schedule_is_stored_in_the_library(self) -> None:
+        stored = self.app.db.all_settings()
+        self.assertEqual(stored["backup_auto_enabled"], "1")
+        self.assertEqual(stored["backup_time"], "00:00")
+        self.assertIn("backup_keep", stored)
+
+    def test_a_failing_copy_is_reported_instead_of_taking_the_thread_down(self) -> None:
+        self.app.config = replace(self.app.config, database_path=self.storage.root / "gone.db")
+        self.assertIsNone(self.watchdog.tick(datetime(2026, 11, 30, 9, 0)))
+        self.assertEqual(self.names(), [])
+        last = self.client.json("GET", "/api/backups")["last"]
+        self.assertTrue(last["status"].startswith("failed:"))
+        self.assertEqual(last["file"], "")
+        # the day counts as served: a broken path must not be retried every 30 s
+        self.assertIsNone(self.watchdog.tick(datetime(2026, 11, 30, 9, 5)))
+
+    def test_a_manual_copy_holds_the_schedule_back(self) -> None:
+        with backups.library_lock(self.app):
+            self.assertIsNone(self.watchdog.tick(datetime(2026, 11, 30, 9, 0)))
+        self.assertEqual(self.names(), [])
+        self.assertTrue(self.watchdog.tick(datetime(2026, 11, 30, 9, 0)))
+        self.assertEqual(len(self.names()), 1)
+
+    def test_the_thread_actually_writes_the_copy(self) -> None:
+        self.client.put("/api/backups/settings", {"auto_time": datetime.now().strftime("%H:%M")})
+        watchdog = backups.Watchdog(self.app, interval=0.05)
+        watchdog.start()
+        try:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not self.names():
+                time.sleep(0.05)
+        finally:
+            watchdog.stop()
+            watchdog.join(timeout=2)
+        self.assertFalse(watchdog.is_alive())
+        self.assertEqual(len(self.names()), 1)
+        self.assertEqual(self.client.json("GET", "/api/backups")["last"]["status"], "scheduled")
+
+    def test_the_server_starts_and_stops_the_watchdog(self) -> None:
+        source = (ROOT / "backend/app/cli.py").read_text(encoding="utf-8")
+        self.assertIn("backups.Watchdog(app)", source)
+        self.assertIn("watchdog.stop()", source)
+        self.assertIn("watchdog.join(", source)
 
 
 class BackupServiceRulesTests(unittest.TestCase):

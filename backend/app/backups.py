@@ -19,9 +19,11 @@ import tarfile
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from threading import Event, Thread
 
+from .db import now_iso
 from .errors import Conflict, NotFound, ValidationError
 
 log = logging.getLogger("promptdb.backups")
@@ -45,6 +47,7 @@ SETTING_TIME = "backup_time"
 SETTING_LAST_RUN = "backup_last_run"
 SETTING_LAST_FILE = "backup_last_file"
 SETTING_LAST_STATUS = "backup_last_status"
+SETTING_LAST_DAY = "backup_last_day"
 
 DEFAULT_KEEP = 2
 DEFAULT_TIME = "00:00"
@@ -53,6 +56,9 @@ DEFAULT_TIME = "00:00"
 TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 ARCHIVE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.tar\.gz$")
 MAX_KEEP = 60
+
+#: how often the schedule is looked at: seconds
+WATCHDOG_INTERVAL = 30.0
 
 
 @dataclass(frozen=True)
@@ -161,13 +167,22 @@ def apply_settings(app, payload: dict) -> list[str]:
     return changed
 
 
+def app_time(app) -> str:
+    """The configured wall clock time, normalised for display."""
+    minutes = schedule(app)
+    if minutes is None:
+        return DEFAULT_TIME
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
 def summary(app) -> dict:
     out = directory(app)
     return {
         "dir": str(out),
         "keep": keep(app),
         "auto_enabled": auto_enabled(app),
-        "auto_time": (app.db.get_setting(SETTING_TIME) or DEFAULT_TIME),
+        "auto_time": app_time(app),
+        "next_run": next_run(app),
         "last": {
             "run": app.db.get_setting(SETTING_LAST_RUN) or "",
             "file": app.db.get_setting(SETTING_LAST_FILE) or "",
@@ -442,6 +457,95 @@ def _promote(staging: Path, data_dir: Path) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     for entry in staging.iterdir():
         shutil.move(str(entry), str(data_dir / entry.name))
+
+
+# ------------------------------------------------------------------ schedule
+def due(app, now: datetime | None = None) -> date | None:
+    """The day that still owes a copy, or None.
+
+    The wall clock is the server's local time, because that is the clock the
+    person reading the interface uses. Starting the app later than the scheduled
+    moment runs the copy once for the day and never twice, which is what an
+    unattended library needs; a day that passed while the app was down is simply
+    skipped rather than back-filled.
+    """
+    if not auto_enabled(app):
+        return None
+    minutes = schedule(app)
+    if minutes is None:
+        return None
+
+    now = now or datetime.now()
+    if now.hour * 60 + now.minute < minutes:
+        return None
+    today = now.date()
+    if app.db.get_setting(SETTING_LAST_DAY) == today.isoformat():
+        return None
+    return today
+
+
+def next_run(app) -> str:
+    """When the next daily copy is expected, for display."""
+    pending = due(app)
+    if pending is not None:
+        return pending.isoformat()
+    minutes = schedule(app)
+    if minutes is None or not auto_enabled(app):
+        return ""
+    now = datetime.now()
+    if now.hour * 60 + now.minute >= minutes:
+        return (now.date() + timedelta(days=1)).isoformat()
+    return now.date().isoformat()
+
+
+class Watchdog(Thread):
+    """Runs the daily copy without cron: the schedule lives in the library itself."""
+
+    def __init__(self, app, *, interval: float = WATCHDOG_INTERVAL):
+        super().__init__(name="promptdb-backups", daemon=True)
+        self.app = app
+        self.interval = interval
+        self._stopping = Event()
+
+    def run(self) -> None:
+        while not self._stopping.wait(self.interval):
+            try:
+                self.tick()
+            except Exception:  # pragma: no cover - a copy must never take the thread down
+                log.exception("the scheduled copy crashed")
+
+    def stop(self) -> None:
+        self._stopping.set()
+
+    def tick(self, now: datetime | None = None) -> str | None:
+        """One look at the schedule; returns the archive name when a copy ran."""
+        day = due(self.app, now)
+        if day is None:
+            return None
+        if not self.app.backup_lock.acquire(blocking=False):
+            # A manual copy or a restore is underway: leave the slot unserved and
+            # pick it up on the next look instead of racing with it.
+            return None
+
+        served = day.isoformat()
+        try:
+            archive = create(self.app)
+        except Exception as exc:
+            log.error("scheduled backup failed: %s", exc)
+            self.app.db.set_setting(SETTING_LAST_DAY, served)
+            self.app.db.set_setting(SETTING_LAST_RUN, now_iso())
+            self.app.db.set_setting(SETTING_LAST_FILE, "")
+            self.app.db.set_setting(SETTING_LAST_STATUS, f"failed: {exc}")
+            return None
+        finally:
+            self.app.backup_lock.release()
+
+        self.app.db.set_setting(SETTING_LAST_DAY, served)
+        self.app.db.set_setting(SETTING_LAST_RUN, now_iso())
+        self.app.db.set_setting(SETTING_LAST_FILE, archive.name)
+        self.app.db.set_setting(SETTING_LAST_STATUS, "scheduled")
+        log.info("scheduled backup written: %s", archive.name)
+        return archive.name
 
 
 @contextmanager

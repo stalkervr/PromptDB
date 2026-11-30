@@ -76,13 +76,20 @@ def main(argv: list[str]) -> int:
 
 
 def serve(config: Config) -> int:
+    from . import backups
     from .web.server import PromptDBServer
 
     app = Application(config)
     server = PromptDBServer(config.host, config.port, app)
+    watchdog = backups.Watchdog(app)
+    watchdog.start()
     log = logging.getLogger("promptdb")
     log.info("PromptDB %s listening on http://%s:%s", config.version, config.host, config.port)
     log.info("data dir: %s | auth: %s", config.data_dir, "on" if config.auth_enabled else "off")
+    if backups.auto_enabled(app):
+        log.info("daily backup: %s to %s, keeping %s", backups.app_time(app), backups.directory(app), backups.keep(app))
+    else:
+        log.info("daily backup: off (turn it on in Settings)")
 
     stopping = {"done": False}
 
@@ -104,6 +111,8 @@ def serve(config: Config) -> int:
     except KeyboardInterrupt:
         stop(signal.SIGINT, None)
     finally:
+        watchdog.stop()
+        watchdog.join(timeout=5)
         server.server_close()
         app.db.close()
     return 0
