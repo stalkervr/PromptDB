@@ -695,14 +695,18 @@ body.modal-open .main { overflow: hidden; }
   position: relative;
   background: color-mix(in srgb, var(--bg) 70%, black 30%);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-/* The media box is definite, so the stage owns the fit: portrait material is
-   capped by height, landscape by width, and nothing needs a scrollbar here.
-   Only an explicit zoom scrolls. */
+/* The stage track has to be bounded by the stage itself: an auto track grows to
+   the intrinsic height of the material, so max-height: 100% resolved against a
+   2688px area and portrait media got clipped instead of fitted. With the track
+   pinned to the stage, portrait material is capped by height and landscape by
+   width, and this area never needs a scrollbar. */
 .viewer-stage img,
 .viewer-stage video {
   width: auto;
@@ -712,7 +716,11 @@ body.modal-open .main { overflow: hidden; }
   display: block;
   object-fit: contain;
 }
-.viewer-stage.is-zoomed { overflow: auto; }
+.viewer-stage.is-zoomed {
+  overflow: auto;
+  align-items: start;
+  justify-items: start;
+}
 .viewer-stage.is-zoomed img { max-width: none; max-height: none; cursor: zoom-out; }
 .viewer-stage:not(.is-zoomed) img { cursor: zoom-in; }
 .viewer-stage-bar {

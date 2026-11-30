@@ -201,14 +201,22 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("height: min(var(--viewer-height-dvh), calc(100dvh - 36px));", viewer)
 
         stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage-bar {")]
+        track = stage[: stage.index(".viewer-stage img")]
+        # An auto track sizes to the intrinsic image height, which turns the
+        # percentage cap into a no-op and clips portrait media instead of fitting.
+        self.assertIn("grid-template-columns: minmax(0, 1fr);", track)
+        self.assertIn("grid-template-rows: minmax(0, 1fr);", track)
         media = stage[stage.index(".viewer-stage img") : stage.index(".viewer-stage.is-zoomed {")]
+        zoom = stage[stage.index(".viewer-stage.is-zoomed {") :]
+        self.assertIn("overflow: auto;", zoom)
+        self.assertIn("align-items: start;", zoom)
+        self.assertIn("justify-items: start;", zoom)
         self.assertIn("max-width: 100%;", media)
         self.assertIn("max-height: 100%;", media)
         self.assertIn("width: auto;", media)
         self.assertNotIn("max-height: 94vh", stage)
         self.assertNotIn("max-height: 55vh", css)
-        self.assertIn("overflow: hidden;", stage.split(".viewer-stage img")[0])
-        self.assertIn(".viewer-stage.is-zoomed { overflow: auto; }", stage)
+        self.assertIn("overflow: hidden;", track)
 
         side = css[css.index(".viewer-side {") : css.index(".viewer-head {")]
         self.assertIn("min-height: 0", side)
