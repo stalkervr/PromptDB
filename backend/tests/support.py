@@ -41,6 +41,7 @@ def make_config(root: Path, **overrides) -> Config:
         thumbnails_dir=root / "data" / "thumbs",
         previews_dir=root / "data" / "previews",
         uploads_dir=root / "data" / "uploads",
+        backup_dir=root / "backups",
         migrations_dir=Path(__file__).resolve().parent.parent / "migrations",
         static_dir=root / "web",
         database_path=root / "data" / "library.db",

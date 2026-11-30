@@ -142,6 +142,14 @@ class Database:
         conn.execute("PRAGMA cache_size = -20000")
         return conn
 
+    def reopen(self) -> None:
+        """Close every thread's handle so the next query opens a fresh database.
+
+        Used after a restore replaced the file underneath the running server.
+        """
+        self.close()
+        self._fts_enabled = None
+
     def close(self) -> None:
         with self._lock:
             for conn in self._connections:

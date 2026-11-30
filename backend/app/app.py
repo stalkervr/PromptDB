@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import threading
+from .api import backups as backups_api
 from .api import items as items_api
 from .api import groups as groups_api
 from .api import tags as tags_api
@@ -39,8 +41,10 @@ class Application:
         self.storage = MediaStorage(config)
         self.uploads = UploadStore(config, self.storage)
         self.storage.cleanup_uploads()
+        self.backup_lock = threading.Lock()
         self.router = Router()
         system_api.register(self)
+        backups_api.register(self)
         uploads_api.register(self)
         items_api.register(self)
         groups_api.register(self)

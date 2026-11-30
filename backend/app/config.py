@@ -58,6 +58,7 @@ class Config:
     thumbnails_dir: Path
     previews_dir: Path
     uploads_dir: Path
+    backup_dir: Path
     migrations_dir: Path
     static_dir: Path
     database_path: Path
@@ -95,6 +96,7 @@ class Config:
             thumbnails_dir=_env_path("PROMPTDB_THUMBS_DIR", data_dir / "thumbs", base),
             previews_dir=_env_path("PROMPTDB_PREVIEWS_DIR", data_dir / "previews", base),
             uploads_dir=_env_path("PROMPTDB_UPLOADS_DIR", data_dir / "uploads", base),
+            backup_dir=_env_path("PROMPTDB_BACKUP_DIR", base / "backups", base),
             migrations_dir=(Path(__file__).resolve().parent.parent / "migrations"),
             static_dir=_env_path("PROMPTDB_STATIC_DIR", Path(__file__).resolve().parent.parent.parent / "web", base),
             database_path=_env_path("PROMPTDB_DB_PATH", data_dir / "library.db", base),
