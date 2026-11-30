@@ -122,19 +122,22 @@ function groupDialog(group) {
   let cover = group ? group.cover_media_id || null : null;
   let coverTouched = false;
 
+  const body = el("div", { class: "modal-body" }, [
+    el("div", { class: "field" }, [el("label", { text: "Name" }), nameField]),
+    el("div", { class: "field" }, [el("label", { text: "Description" }), descriptionField]),
+    errorEl,
+  ]);
   const node = el("div", { class: "modal" }, [
     el("div", { class: "modal-head" }, [
       el("h2", { id: titleId, text: isNew ? "New group" : "Edit group" }),
       el("button", { class: "icon-button", type: "button", title: "Close", "aria-label": "Close", onclick: () => closeThis() }, [icon("close")]),
     ]),
-    el("div", { class: "field" }, [el("label", { text: "Name" }), nameField]),
-    el("div", { class: "field" }, [el("label", { text: "Description" }), descriptionField]),
-    errorEl,
+    body,
     el("div", { class: "modal-actions" }, [el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Cancel"), save]),
   ]);
   const closeThis = openModal(node, { labelledBy: titleId });
 
-  if (!isNew) node.insertBefore(coverSection(), errorEl);
+  if (!isNew) body.insertBefore(coverSection(), errorEl);
 
   save.addEventListener("click", async () => {
     const name = nameField.value.trim();
@@ -216,9 +219,11 @@ function confirmDeleteGroup(group) {
   const closeThis = openModal(
     el("div", { class: "modal confirm" }, [
       el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: `Delete “${group.name}”?` })]),
-      el("p", {
-        text: `The group and its ${group.item_count} link${group.item_count === 1 ? "" : "s"} disappear. The materials themselves stay in the library.`,
-      }),
+      el("div", { class: "modal-body" }, [
+        el("p", {
+          text: `The group and its ${group.item_count} link${group.item_count === 1 ? "" : "s"} disappear. The materials themselves stay in the library.`,
+        }),
+      ]),
       el("div", { class: "modal-actions" }, [
         el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Keep it"),
         remove,
@@ -334,12 +339,14 @@ function tagDialog(tag) {
       el("h2", { id: titleId, text: isNew ? "New tag" : `Tag “${tag.name}”` }),
       el("button", { class: "icon-button", type: "button", title: "Close", "aria-label": "Close", onclick: () => closeThis() }, [icon("close")]),
     ]),
-    el("div", { class: "field" }, [
-      el("label", { text: "Name" }),
-      nameField,
-      isNew ? null : el("span", { class: "hint", text: "Renaming onto an existing tag merges the two and keeps every material." }),
+    el("div", { class: "modal-body" }, [
+      el("div", { class: "field" }, [
+        el("label", { text: "Name" }),
+        nameField,
+        isNew ? null : el("span", { class: "hint", text: "Renaming onto an existing tag merges the two and keeps every material." }),
+      ]),
+      errorEl,
     ]),
-    errorEl,
     actions,
   ]);
   actions.append(
@@ -384,7 +391,9 @@ function confirmDeleteTag(tag, closeMenu) {
   const closeThis = openModal(
     el("div", { class: "modal confirm" }, [
       el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: `Delete “${tag.name}”?` })]),
-      el("p", { text: `The tag is removed from ${tag.count} material${tag.count === 1 ? "" : "s"}. The materials stay in the library.` }),
+      el("div", { class: "modal-body" }, [
+        el("p", { text: `The tag is removed from ${tag.count} material${tag.count === 1 ? "" : "s"}. The materials stay in the library.` }),
+      ]),
       el("div", { class: "modal-actions" }, [
         el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Keep it"),
         remove,

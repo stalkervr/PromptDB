@@ -429,8 +429,10 @@ function requireLogin(message = "") {
 
   const node = el("div", { class: "login" }, [
     el("h2", { id: titleId, text: "Sign in to PromptDB" }),
-    el("p", { text: message || "This library is protected. Enter the credentials configured on the server." }),
-    form,
+    el("div", { class: "modal-body" }, [
+      el("p", { text: message || "This library is protected. Enter the credentials configured on the server." }),
+      form,
+    ]),
   ]);
   form._error = errorEl;
   form._submit = submit;
@@ -487,7 +489,7 @@ function showAccount() {
 
   openModal(el("div", { class: "modal" }, [
     el("div", { class: "modal-head" }, [el("h2", { id: accountId, text: "Account" })]),
-    list,
+    el("div", { class: "modal-body" }, list),
     actions,
   ]), { labelledBy: accountId });
 }

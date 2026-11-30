@@ -612,7 +612,9 @@ function confirmDelete(item) {
   const remove = el("button", { class: "button danger", type: "button" }, [icon("trash", "small"), "Delete for good"]);
   const node = el("div", { class: "modal confirm" }, [
     el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: "Delete this material?" })]),
-    el("p", { text: `“${title}” will be removed from the library together with its file, thumbnail and preview. This cannot be undone.` }),
+    el("div", { class: "modal-body" }, [
+      el("p", { text: `“${title}” will be removed from the library together with its file, thumbnail and preview. This cannot be undone.` }),
+    ]),
     el("div", { class: "modal-actions" }, [
       el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Keep it"),
       remove,

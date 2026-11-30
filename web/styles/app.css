@@ -765,19 +765,19 @@ body.modal-open { overflow: hidden; }
 body.modal-open .main { overflow: hidden; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* The framed shell, the same wall as the page: an inset band of the chrome
-   colour drawn by a spread shadow, whose inner corner radius (panel radius minus
-   the band) matches the feed panel. The band sits behind every child, so a
-   dialog does not have to grow a wrapper to look like the rest of the app. */
+/* The wall is the container's own background and the content is a card inset
+   inside it. An inset shadow instead leaves the card with square corners, and a
+   title row painted over the wall shows a stripe of the card colour where it
+   crosses the frame. */
 .modal {
   width: min(100%, 560px);
-  background: var(--bg-elevated);
+  background: var(--rail-bg);
   border: 0;
   border-radius: var(--panel-radius);
-  box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);
+  box-shadow: var(--shadow-strong);
   display: grid;
-  gap: 14px;
-  padding: var(--modal-pad);
+  gap: 0;
+  padding: 0 var(--dialog-frame) var(--dialog-frame);
   animation: pop 160ms ease both;
 }
 @keyframes pop { from { transform: translateY(10px) scale(0.98); opacity: 0; } }
@@ -796,23 +796,22 @@ body.modal-open .main { overflow: hidden; }
 }
 .modal:has(.modal-scroll) .modal-scroll { max-height: none; min-height: 0; overscroll-behavior: contain; }
 
-/* The page structure repeats inside a dialog: the title row is its topbar and
-   the button row is its footer, painted with the chrome colour so the frame band
-   runs through them into one continuous wall, while the fields stay on the inset
-   panel. Both rows bleed over the padding and draw their own outer corners,
-   because the dialog itself clips nothing. Guards: dialogs without a title row
-   (the sign-in card) or with buttons buried in a section (settings) keep the
-   plain inset frame. */
+/* The card carries the surface and the corners. The rows around it are wall, so
+   their text is pushed in by the frame width to line up with the card content.
+   Guards: dialogs without a title row (the sign-in card uses its own h2) or with
+   buttons buried in a section keep the plain inset card. */
+.modal > .modal-body,
+.modal > .modal-scroll,
+.login > .modal-body {
+  background: var(--bg-elevated);
+  border-radius: var(--dialog-inner-radius);
+  padding: var(--modal-pad);
+  min-height: 0;
+}
+.modal-body { display: grid; gap: var(--gap); }
 .modal > .modal-head:first-child,
 .modal > .modal-actions:last-child,
-.login > h2:first-child {
-  margin-inline: calc(-1 * var(--modal-pad));
-  padding: 12px var(--modal-pad);
-  background: var(--rail-bg);
-}
-.modal > .modal-head:first-child,
-.login > h2:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
-.modal > .modal-actions:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
+.login > h2:first-child { padding: 12px var(--modal-pad); }
 
 /* ------------------------------------------------------------------- viewer */
 .viewer {
@@ -890,29 +889,32 @@ body.modal-open .main { overflow: hidden; }
   background: var(--overlay);
 }
 .viewer-stage-bar .icon-button { color: #fff; width: 34px; height: 34px; }
+/* The half is a piece of the wall, not a surface: the title sits on the wall
+   itself and the parameter panel is an inset rounded card inside it. Painting the
+   surface here instead would put the panel corners underneath the title and the
+   block would read as a square cut out of the frame. */
 .viewer-side {
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  /* The shell used to be one flat surface; with a frame around it each half has
-     to bring its own surface and the corners that close the panel. */
-  background: var(--bg-elevated);
+  background: var(--rail-bg);
   border-radius: var(--dialog-inner-radius);
+  padding: 0 var(--dialog-frame) var(--dialog-frame);
 }
-/* No hairline under the title: the panel is closed the same way the dialog
-   header is, by the chrome itself, so the gutter and the band are one wall. */
+/* The title is flush with the wall, so its text has to clear the inset that the
+   parameter panel carries: frame width + the panel's own padding. */
 .viewer-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 14px;
-  background: var(--rail-bg);
-  border-radius: var(--dialog-inner-radius) var(--dialog-inner-radius) 0 0;
+  padding: 12px calc(var(--dialog-frame) + 14px);
 }
 .viewer-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-counter { color: var(--text-muted); font-size: 0.82rem; white-space: nowrap; }
 .viewer-body {
+  background: var(--bg-elevated);
+  border-radius: var(--dialog-inner-radius);
   padding: 14px;
   overflow: auto;
   display: grid;
@@ -984,13 +986,13 @@ body.modal-open .main { overflow: hidden; }
 /* -------------------------------------------------------------------- login */
 .login {
   width: min(100%, 380px);
-  background: var(--bg-elevated);
+  background: var(--rail-bg);
   border: 0;
   border-radius: var(--panel-radius);
-  box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);
-  padding: var(--modal-pad);
+  box-shadow: var(--shadow-strong);
+  padding: 0 var(--dialog-frame) var(--dialog-frame);
   display: grid;
-  gap: 14px;
+  gap: 0;
 }
 .login p { color: var(--text-muted); }
 .login form { display: grid; gap: 12px; }

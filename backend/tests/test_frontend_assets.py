@@ -405,33 +405,52 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
-    def test_the_dialog_repeats_the_page_bands(self) -> None:
-        # A framed dialog still looked like a form on a card. The title row and
-        # the button row now carry the chrome colour, so the frame band reads as
-        # one wall with a topbar and a footer, exactly like the page shell.
+    def test_the_dialog_content_is_an_inset_card(self) -> None:
+        # A frame drawn as an inset shadow leaves the content corners square, and a
+        # title row painted over that frame shows a stripe of the card colour where
+        # it crosses the wall. The wall is the container's own background and the
+        # content sits on a card inset by --dialog-frame, like .main on the page.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
-        at = css.index(
+        for selector in (".modal {\n", ".login {\n"):
+            block = css[css.index(selector) : css.index("}", css.index(selector))]
+            self.assertIn("background: var(--rail-bg);", block, f"{selector} must be the wall")
+            self.assertIn("border-radius: var(--panel-radius);", block)
+            self.assertIn("border: 0;", block)
+            self.assertIn("box-shadow: var(--shadow-strong);", block)
+            self.assertIn("padding: 0 var(--dialog-frame) var(--dialog-frame);", block)
+            self.assertNotIn("inset 0 0 0", block)
+
+        at = css.index(".modal > .modal-body,\n.modal > .modal-scroll,\n.login > .modal-body {")
+        card = css[at : css.index("}", at)]
+        self.assertIn("background: var(--bg-elevated);", card)
+        self.assertIn("border-radius: var(--dialog-inner-radius);", card)
+        self.assertIn("padding: var(--modal-pad);", card)
+        # Rows around the card are wall, so their text clears the frame width.
+        self.assertIn(
             ".modal > .modal-head:first-child,\n"
             ".modal > .modal-actions:last-child,\n"
-            ".login > h2:first-child {"
-        )
-        band = css[at : css.index("}", at)]
-        self.assertIn("margin-inline: calc(-1 * var(--modal-pad));", band)
-        self.assertIn("background: var(--rail-bg);", band)
-        # The rows bleed into the frame, so they have to draw the outer corners.
-        self.assertIn(
-            ".modal > .modal-head:first-child,\n.login > h2:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }",
+            ".login > h2:first-child { padding: 12px var(--modal-pad); }",
             css,
         )
-        self.assertIn(
-            ".modal > .modal-actions:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }",
-            css,
-        )
-        # The sign-in card has no .modal-head, so its own title row wears the band.
-        login = css[css.index(".login {\n") : css.index("}", css.index(".login {\n"))]
-        self.assertIn("padding: var(--modal-pad);", login)
         # No hairline strokes are left inside a dialog panel.
         self.assertNotIn("border-top: 1px solid var(--border); }", css)
+
+    def test_every_dialog_hands_over_one_content_block(self) -> None:
+        # The card is a real element now, so every builder has to pass its fields
+        # as one block: loose children would end up painted on the wall itself.
+        modules = self.modules()
+        joined = "\n".join(modules[name] for name in ("main.js", "panels.js", "upload.js", "viewer.js"))
+        roots = (
+            joined.count('{ class: "modal"')
+            + joined.count('{ class: "modal ')
+            + joined.count('{ class: "login"')
+        )
+        bodies = joined.count('class: "modal-body"') + joined.count('class: "modal-scroll')
+        self.assertEqual(9, roots)
+        self.assertEqual(roots, bodies)
+        # The cover of the group dialog joins the card, not the wall.
+        self.assertIn("body.insertBefore(coverSection(), errorEl)", joined)
+        self.assertNotIn("node.insertBefore(coverSection()", joined)
 
     def test_the_backdrop_belongs_to_the_chrome(self) -> None:
         # A neutral black scrim around a framed dialog reads like a screenshot of
@@ -450,19 +469,6 @@ class ModuleContractTests(unittest.TestCase):
         at = css.index("body.nav-open::after {")
         drawer = css[at : css.index("}", at)]
         self.assertIn("background: var(--scrim);", drawer)
-
-    def test_every_dialog_wears_the_same_wall(self) -> None:
-        # Only the viewer had a frame, so the upload and panel dialogs still read
-        # as a different product. The band is an inset spread shadow: it keeps
-        # the inner corner radius concentric with the feed panel and needs no
-        # wrapper element in any of the seven places a dialog is built.
-        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
-        band = "box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);"
-        for selector in (".modal {\n", ".login {\n"):
-            block = css[css.index(selector) : css.index("}", css.index(selector))]
-            self.assertIn(band, block, f"{selector} must carry the frame band")
-            self.assertIn("border-radius: var(--panel-radius);", block)
-            self.assertIn("border: 0;", block)
 
     def test_the_viewer_is_framed_like_the_page(self) -> None:
         # The app is a strip of chrome around a rounded content panel. The viewer
@@ -485,13 +491,18 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("border-radius: var(--dialog-inner-radius);", stage)
 
         side = css[css.index(".viewer-side {\n") : css.index(".viewer-head {")]
-        self.assertIn("background: var(--bg-elevated);", side)
+        self.assertIn("background: var(--rail-bg);", side)
         self.assertIn("border-radius: var(--dialog-inner-radius);", side)
+        self.assertIn("padding: 0 var(--dialog-frame) var(--dialog-frame);", side)
         self.assertNotIn("border-left", side)
 
+        # The parameters are a card inset in that wall, which is what rounds the
+        # corners of the block next to the title.
         head = css[css.index(".viewer-head {") : css.index(".viewer-head h2")]
-        self.assertIn("background: var(--rail-bg);", head)
-        self.assertNotIn("1px solid", head)
+        self.assertNotIn("background:", head)
+        body = css[css.index(".viewer-body {") : css.index(".viewer-section {")]
+        self.assertIn("background: var(--bg-elevated);", body)
+        self.assertIn("border-radius: var(--dialog-inner-radius);", body)
 
         # Stacked, the same gutter runs across, so no seam reappears.
         mobile = css[css.index("@media (max-width: 900px) {") :]
