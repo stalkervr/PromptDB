@@ -188,7 +188,12 @@ def _read_bytes_until(reader: _BoundedReader, terminator: bytes, limit: int) -> 
 
 def _read_part_headers(reader: _BoundedReader) -> str:
     blob = reader.read_until(b"\r\n\r\n", _MAX_HEADER_BYTES)
-    return blob.decode("latin-1")
+    try:
+        # RFC 7578 sends part headers as UTF-8, which is what makes a filename
+        # in any alphabet arrive intact
+        return blob.decode("utf-8")
+    except UnicodeDecodeError:  # old clients quote raw latin-1 bytes
+        return blob.decode("latin-1")
 
 
 def _parse_headers(blob: str) -> dict[str, str]:

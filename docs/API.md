@@ -201,7 +201,9 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 В детали добавлены `description`, `prompt`, `negative_prompt`, `seed`, `sampler`,
 `steps`, `cfg_scale`, `file_name`, `extra_parameters` (объект или `null`),
 `has_thumb`, `has_preview` и `workflow` — `{kind: "workflow"|"prompt", bytes: N}`
-или `null`. Сам граф в деталь не кладётся: он весит сотни килобайт и нужен только
+или `null`. `file_name` — имя, с которым файл загрузили; для
+старых записей, где оно не сохранилось, — пусто (служебный id
+временного хранилища наружу не выводится). Сам граф в деталь не кладётся: он весит сотни килобайт и нужен только
 тогда, когда пользователь жмёт «скопировать» или «скачать».
 
 ## Файлы

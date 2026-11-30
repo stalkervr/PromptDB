@@ -135,6 +135,7 @@ class UploadStore:
             width, height, duration = info.width, info.height, info.duration
 
         hints = metadata.extract(path)
+        self._remember_name(upload_id, display_name)
         return StoredUpload(
             upload_id=upload_id,
             path=path,
@@ -154,18 +155,39 @@ class UploadStore:
         return self.storage.find_upload(upload_id)
 
     def revalidate(self, path: Path) -> StoredUpload:
-        """Re-validate an already stored upload (used when creating an item)."""
+        """Re-validate an already stored upload (used when creating an item).
+
+        The temp area stores files under their upload id, so the filename the
+        client sent is read back from the sidecar written at upload time;
+        ``path.name`` alone would put that id into the library.
+        """
         return self._adopt(
             path,
             path.stem,
-            original_name=path.name,
+            original_name=self._recall_name(path.stem),
             claimed_mime="",
             size=path.stat().st_size,
         )
 
     def discard(self, upload_id: str) -> int:
         path = self.storage.find_upload(upload_id)
+        self.storage.upload_name_path(upload_id).unlink(missing_ok=True)
         if path is None:
             return 0
         path.unlink(missing_ok=True)
         return 1
+
+    # ------------------------------------------------------- name sidecar
+    def _remember_name(self, upload_id: str, display_name: str) -> None:
+        """Keep the client filename next to the file until the item is created."""
+        try:
+            self.storage.upload_name_path(upload_id).write_text(display_name, encoding="utf-8")
+        except OSError as exc:  # pragma: no cover - filesystem specific
+            log.warning("could not store the original name of %s: %s", upload_id, exc)
+
+    def _recall_name(self, upload_id: str) -> str:
+        try:
+            stored = self.storage.upload_name_path(upload_id).read_text(encoding="utf-8").strip()
+        except OSError:
+            stored = ""
+        return safe_display_name(stored)

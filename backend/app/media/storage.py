@@ -21,6 +21,9 @@ log = logging.getLogger("promptdb.storage")
 
 KINDS = ("originals", "thumbs", "previews")
 
+#: sidecar next to a pending upload, holding the filename the client sent
+UPLOAD_NAME_SUFFIX = ".name"
+
 
 @dataclass
 class MediaStorage:
@@ -116,16 +119,28 @@ class MediaStorage:
         self.config.uploads_dir.mkdir(parents=True, exist_ok=True)
         return self.config.uploads_dir / f"{upload_id}{extension}"
 
+    def upload_name_path(self, upload_id: str) -> Path:
+        """Sidecar carrying the client filename while the upload is pending."""
+        self.config.uploads_dir.mkdir(parents=True, exist_ok=True)
+        return self.config.uploads_dir / f"{upload_id}{UPLOAD_NAME_SUFFIX}"
+
     def find_upload(self, upload_id: str) -> Path | None:
         if not _is_upload_id(upload_id):
             return None
+        bare = self.config.uploads_dir / upload_id
+        if bare.is_file():  # a raw upload whose name carried no extension
+            return bare
         for path in self.config.uploads_dir.glob(f"{upload_id}.*"):
-            if path.is_file():
+            if path.suffix != UPLOAD_NAME_SUFFIX and path.is_file():
                 return path
         return None
 
     def cleanup_uploads(self, max_age_seconds: int = 6 * 3600) -> int:
-        """Drop abandoned uploads (created but never attached to an item)."""
+        """Drop abandoned uploads (created but never attached to an item).
+
+        The name sidecars live in the same directory and expire with the file
+        they belong to.
+        """
         cutoff = time.time() - max_age_seconds
         removed = 0
         for path in self.config.uploads_dir.glob("*"):

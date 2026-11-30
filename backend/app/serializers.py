@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 
+from .media.formats import display_name_or_none
+
 LIST_FIELDS = (
     "id",
     "title",
@@ -74,7 +76,7 @@ def list_item(row: sqlite3.Row, relations: dict[int, dict] | None = None) -> dic
 def detail_item(row: sqlite3.Row, groups: list[dict], tags: list[dict]) -> dict:
     payload = list_item(row)
     payload["preview_url"] = f"/api/items/{row['id']}/preview" if row["preview_path"] else None
-    payload["file_name"] = row["file_name"]
+    payload["file_name"] = display_name_or_none(row["file_name"])
     payload["description"] = row["description"]
     payload["prompt"] = row["prompt"]
     payload["negative_prompt"] = row["negative_prompt"]

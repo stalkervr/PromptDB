@@ -10,6 +10,7 @@ import mimetypes
 from pathlib import Path
 
 from ..errors import NotFound
+from ..media.formats import display_name_or_none
 from ..web.response import Response
 
 _CHUNK = 256 * 1024
@@ -61,7 +62,7 @@ def serve(app, request, params, kind: str) -> Response:
         return Response(status=304, headers={"ETag": etag, "Cache-Control": cache})
 
     if request.query("download") == "1":
-        filename = row["file_name"] or f"item-{row['id']}{path.suffix}"
+        filename = display_name_or_none(row["file_name"]) or f"item-{row['id']}{path.suffix}"
         headers["Content-Disposition"] = f"attachment; filename*=UTF-8''{_quote(filename)}"
 
     range_header = request.header("range")

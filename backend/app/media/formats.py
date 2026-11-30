@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -78,6 +79,23 @@ def safe_display_name(filename: str) -> str:
     if not name:
         return "upload"
     return name[:180]
+
+
+#: an upload lands in the temp area under a random 32-char id, so a "filename"
+#: that is exactly that id means the real client name was never kept
+_UPLOAD_ID_NAME = re.compile(r"[0-9a-f]{32}(?:\.[A-Za-z0-9]{1,8})?\Z")
+
+
+def display_name_or_none(name: str | None) -> str:
+    """The filename a client sent, or "" when only the upload id survived.
+
+    Items created before uploads kept their name (and copies restored from such
+    a backup) carry the temp-area id in ``file_name``; showing or downloading
+    that is worse than showing nothing.
+    """
+    if not name or _UPLOAD_ID_NAME.match(name):
+        return ""
+    return name
 
 
 def sniff(path: Path) -> SniffResult | None:

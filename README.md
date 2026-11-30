@@ -120,7 +120,7 @@ compose, а `PROMPTDB_BACKUP_KEEP` — к `scripts/backup.sh`. `PROMPTDB_BACKUP_
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
 make run        # запуск на хосте без Docker (python start.py serve)
-make test       # 275 тестов backend (unittest)
+make test       # 288 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups
