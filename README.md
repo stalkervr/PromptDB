@@ -61,14 +61,23 @@ make seed    # scripts/seed_demo.py генерирует изображения 
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r backend/requirements.txt
 
-cd backend
-python3 -m app hash-password          # → PROMPTDB_PASSWORD_HASH
+./start.py hash-password              # → PROMPTDB_PASSWORD_HASH
 export PROMPTDB_USERNAME=admin PROMPTDB_PASSWORD_HASH='<хэш>'
-python3 -m app migrate                # схема + FTS5
-python3 -m app serve                  # http://0.0.0.0:8765
-python3 -m app stats                  # счётчики библиотеки
-python3 -m app previews               # пересобрать недостающие миниатюры и кадры видео
+./start.py migrate                    # схема + FTS5
+./start.py                            # сервер: http://0.0.0.0:8765, остановка — Ctrl+C
+./start.py stats                      # счётчики библиотеки
+./start.py previews                   # пересобрать недостающие миниатюры и кадры видео
 ```
+
+`start.py` лежит в корне и кладёт `backend/` в `sys.path`, поэтому никакой
+`PYTHONPATH` не нужен; он же переходит в корень репозитория, так что относительные
+пути (`./data`, `./backups`, `./web`) работают из любого каталога. Тот же результат
+дает `make run`. Внутри `backend/` по-прежнему работает старая форма:
+`python3 -m app serve` (нужен `PYTHONPATH=..`).
+
+Останавливается приложение обычным `Ctrl+C` (или `SIGTERM`): приложение пишет
+`signal 2 received, shutting down`, закрывает сокет, поток планировщика копий и
+базу. Повторный `Ctrl+C` во время остановки завершает процесс сразу.
 
 По умолчанию база и файлы создаются в `./data` относительно каталога запуска;
 `PROMPTDB_HOME` меняет этот корень, каждый путь — отдельно
@@ -110,7 +119,8 @@ compose, а `PROMPTDB_BACKUP_KEEP` — к `scripts/backup.sh`. `PROMPTDB_BACKUP_
 ```bash
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
-make test       # 269 тестов backend (unittest)
+make run        # запуск на хосте без Docker (python start.py serve)
+make test       # 275 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups

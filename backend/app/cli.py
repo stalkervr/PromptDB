@@ -91,28 +91,44 @@ def serve(config: Config) -> int:
     else:
         log.info("daily backup: off (turn it on in Settings)")
 
-    stopping = {"done": False}
-
-    def stop(signum, _frame):
-        if stopping["done"]:
-            return
-        stopping["done"] = True
-        log.info("signal %s received, shutting down", signum)
-        server.shutdown()
-
-    for signum in (signal.SIGINT, signal.SIGTERM):
-        try:
-            signal.signal(signum, stop)
-        except ValueError:  # not the main thread
-            pass
+    install_signal_handlers(log)
 
     try:
         server.serve_forever(poll_interval=0.3)
     except KeyboardInterrupt:
-        stop(signal.SIGINT, None)
+        pass  # install_signal_handlers() already said which signal arrived
     finally:
+        try:
+            # A second Ctrl+C now ends the process at once, should a step below
+            # ever block: the decision to stop has already been taken.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
+        except ValueError:  # not the main thread
+            pass
         watchdog.stop()
         watchdog.join(timeout=5)
         server.server_close()
         app.db.close()
+    log.info("stopped")
     return 0
+
+
+def install_signal_handlers(log: logging.Logger) -> None:
+    """Make Ctrl+C and ``kill`` end the process rather than hang it.
+
+    ``socketserver`` requires ``shutdown()`` to be called from a thread *other*
+    than the one inside ``serve_forever()``: called from a signal handler it waits
+    for the poll loop to finish, while that loop is exactly what is blocked — the
+    process then sits there until the terminal window is closed. Raising out of the
+    handler stops the loop the way a terminal application is expected to, and every
+    resource is released once, in ``serve()``.
+    """
+
+    def stop(signum, _frame):
+        log.info("signal %s received, shutting down", signum)
+        raise KeyboardInterrupt
+
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(signum, stop)
+        except ValueError:  # not the main thread: the caller owns the signals
+            pass

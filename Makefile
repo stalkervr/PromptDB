@@ -5,11 +5,12 @@ DATA_DIR ?= ./data
 BACKUP_DIR ?= ./backups
 PY ?= python3
 
-.PHONY: help config build up down restart logs ps test check js-check seed previews backup restore restore-check perms clean
+.PHONY: help run config build up down restart logs ps test check js-check seed previews backup restore restore-check perms clean
 
 help:
 	@echo "PromptDB"
 	@echo ""
+	@echo "  make run         start the app on this host (python start.py serve)"
 	@echo "  make config      create .env from .env.example"
 	@echo "  make build       build the container image"
 	@echo "  make up          start (or update) the stack in the background"
@@ -26,6 +27,9 @@ help:
 	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
 	@echo "  make perms       chown the data directory to the container user"
 	@echo "  make hash-password  print a scrypt hash for PROMPTDB_PASSWORD_HASH"
+
+run:
+	$(PY) start.py serve
 
 config:
 	@test -f .env && echo ".env already exists — not touching it" || cp .env.example .env

@@ -82,8 +82,7 @@ Environment=PROMPTDB_HOME=/srv/promptdb
 Environment=PROMPTDB_HOST=127.0.0.1
 Environment=PROMPTDB_PORT=8765
 Environment=PROMPTDB_PASSWORD_HASH=see-make-hash-password
-Environment=PYTHONPATH=/srv/promptdb/backend
-ExecStart=/opt/promptdb/venv/bin/python -m app serve
+ExecStart=/opt/promptdb/venv/bin/python /srv/promptdb/start.py serve
 Restart=always
 # hardening
 NoNewPrivileges=true
@@ -95,9 +94,14 @@ ReadWritePaths=/srv/promptdb/data
 WantedBy=multi-user.target
 ```
 
-`PYTHONPATH` указывает, где лежит пакет `app`; `PROMPTDB_HOME` задаёт корень для
-`data/` и `web/`. Миграции можно применить заранее:
-`python -m app migrate`.
+`start.py` в корневом каталоге сам кладёт `backend/` в `sys.path` и переходит в
+каталог установки, поэтому `PYTHONPATH` больше не нужен; `PROMPTDB_HOME` задаёт
+корень для `data/` и `web/`. Миграции можно применить заранее:
+`python /srv/promptdb/start.py migrate`.
+
+Остановка — обычный `SIGTERM` (или `Ctrl+C` в терминале): приложение закрывает
+слушающий сокет, поток планировщика копий и базу, процесс выходит за доли секунды,
+`Restart=always` поднимает его только когда это действительно нужно.
 
 ## 3. Reverse proxy и HTTPS
 
