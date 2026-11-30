@@ -405,6 +405,25 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
+    def test_the_dialog_repeats_the_page_bands(self) -> None:
+        # A framed dialog still looked like a form on a card. The title row and
+        # the button row now carry the chrome colour, so the frame band reads as
+        # one wall with a topbar and a footer, exactly like the page shell.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        at = css.index(".modal > .modal-head:first-child,\n.modal > .modal-actions:last-child {")
+        band = css[at : css.index("}", at)]
+        self.assertIn("margin-inline: calc(-1 * var(--modal-pad));", band)
+        self.assertIn("background: var(--rail-bg);", band)
+        # The rows bleed into the frame, so they have to draw the outer corners.
+        self.assertIn(
+            ".modal > .modal-head:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }",
+            css,
+        )
+        self.assertIn(
+            ".modal > .modal-actions:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }",
+            css,
+        )
+
     def test_the_backdrop_belongs_to_the_chrome(self) -> None:
         # A neutral black scrim around a framed dialog reads like a screenshot of
         # another app, so the backdrop carries the chrome tint. It is its own

@@ -34,6 +34,7 @@
      one wall rather than a picture in a frame. */
   --dialog-frame: 10px;
   --dialog-inner-radius: calc(var(--panel-radius) - var(--dialog-frame));
+  --modal-pad: 18px;
   --viewer-width: 1065px;
   --viewer-height: 75vh;
   --viewer-height-dvh: 75dvh;
@@ -776,7 +777,7 @@ body.modal-open .main { overflow: hidden; }
   box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);
   display: grid;
   gap: 14px;
-  padding: 18px;
+  padding: var(--modal-pad);
   animation: pop 160ms ease both;
 }
 @keyframes pop { from { transform: translateY(10px) scale(0.98); opacity: 0; } }
@@ -794,6 +795,22 @@ body.modal-open .main { overflow: hidden; }
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .modal:has(.modal-scroll) .modal-scroll { max-height: none; min-height: 0; overscroll-behavior: contain; }
+
+/* The page structure repeats inside a dialog: the title row is its topbar and
+   the button row is its footer, painted with the chrome colour so the frame band
+   runs through them into one continuous wall, while the fields stay on the inset
+   panel. Both rows bleed over the padding and draw their own outer corners,
+   because the dialog itself clips nothing. Guards: dialogs without a title row
+   (the sign-in card) or with buttons buried in a section (settings) keep the
+   plain inset frame. */
+.modal > .modal-head:first-child,
+.modal > .modal-actions:last-child {
+  margin-inline: calc(-1 * var(--modal-pad));
+  padding: 12px var(--modal-pad);
+  background: var(--rail-bg);
+}
+.modal > .modal-head:first-child { border-radius: var(--panel-radius) var(--panel-radius) 0 0; }
+.modal > .modal-actions:last-child { border-radius: 0 0 var(--panel-radius) var(--panel-radius); }
 
 /* ------------------------------------------------------------------- viewer */
 .viewer {
