@@ -1155,7 +1155,9 @@ body.modal-open .main-scroll { overflow: hidden; }
 .confirm p { color: var(--text-muted); }
 
 /* ----------------------------------------------------------- settings table */
-.settings-grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+/* Four compact cards share the first row and fill it edge to edge; every card
+that owns a list (home groups, clear, backups) takes a whole row of its own. */
+.settings-grid { display: grid; gap: 18px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .card-block {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1170,6 +1172,9 @@ body.modal-open .main-scroll { overflow: hidden; }
 
 /* A settings card that owns a list of files needs the whole row to read them. */
 .settings-grid > .card-block.wide { grid-column: 1 / -1; }
+/* Full width means full width: the group rows spread out instead of stretching
+   one label across the page. */
+.settings-grid > .card-block.wide .home-list { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 
 /* ------------------------------------------------------- home page groups */
 .home-list { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
@@ -1212,6 +1217,7 @@ body.modal-open .main-scroll { overflow: hidden; }
 /* ----------------------------------------------------------- responsive */
 @media (max-width: 1180px) {
   :root { --column-target: 180px; }
+  .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 900px) {
@@ -1286,6 +1292,7 @@ body.modal-open .main-scroll { overflow: hidden; }
   .filters { order: 3; width: 100%; }
   .search { flex: 1 1 160px; }
   .card-title { font-size: 0.76rem; padding: 6px 8px 7px; }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

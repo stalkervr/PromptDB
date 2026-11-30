@@ -492,7 +492,7 @@ class ModuleContractTests(unittest.TestCase):
         # The home feed shows only the ticked groups; an empty selection means an
         # empty home page, and Favorites steps outside the curation with ?home=all.
         panels = self.modules()["panels.js"]
-        self.assertIn('body.append(el("div", { class: "settings-grid" }, [libraryCard, homeCard,', panels)
+        self.assertIn('body.append(el("div", { class: "settings-grid" }, [appearanceCard, libraryCard,', panels)
         self.assertIn('await api.groups("limit=500&sort=name")', panels)
         self.assertIn("api.saveSettings({ home_group_ids: chosen })", panels)
         self.assertIn('el("div", { class: "home-list" })', panels)
@@ -578,7 +578,7 @@ class ModuleContractTests(unittest.TestCase):
 
         panels = self.modules()["panels.js"]
         self.assertIn("function clearCard()", panels)
-        self.assertIn("serverCard, backupsCard(), clearCard()", panels)
+        self.assertIn("serverCard, homeCard, clearCard(), backupsCard()", panels)
         self.assertIn('addRow("No group", stats.ungrouped, ["none"])', panels)
         self.assertIn("{ group_ids: picked.flatMap((row) => row.ids), backup: copyFirst.checked }", panels)
         self.assertIn("{ all: true, backup: copyFirst.checked }", panels)
@@ -590,6 +590,26 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"none"', endpoint)
         app = (Path(__file__).resolve().parents[1] / "app" / "app.py").read_text(encoding="utf-8")
         self.assertIn("library_api.register(self)", app)
+
+    def test_settings_cards_fill_the_rows_in_order(self) -> None:
+        # Four compact cards share the first row edge to edge, and every card that
+        # owns a list (home groups, clear, backups) spans the whole row itself.
+        panels = self.modules()["panels.js"]
+        self.assertIn(
+            'body.append(el("div", { class: "settings-grid" }, [appearanceCard, libraryCard, storageCard, serverCard, homeCard, clearCard(), backupsCard()]));',
+            panels,
+        )
+        for title in ("Home page", "Clear library", "Backups"):
+            self.assertIn(f'{{ class: "card-block wide" }}, [el("h3", {{ text: "{title}" }})', panels)
+        for title in ("Storage", "Server"):
+            self.assertIn(f'{{ class: "card-block" }}, [el("h3", {{ text: "{title}" }})', panels)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn(".settings-grid { display: grid; gap: 18px; grid-template-columns: repeat(4, minmax(0, 1fr)); }", css)
+        self.assertIn(".settings-grid > .card-block.wide { grid-column: 1 / -1; }", css)
+        self.assertIn(".settings-grid > .card-block.wide .home-list { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }", css)
+        self.assertIn(".settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }", css)
+        self.assertIn(".settings-grid { grid-template-columns: minmax(0, 1fr); }", css)
 
     def test_the_dialog_content_is_an_inset_card(self) -> None:
         # A frame drawn as an inset shadow leaves the content corners square, and a

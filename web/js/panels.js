@@ -460,11 +460,11 @@ export async function showSettings() {
 
   const storageCard = el("div", { class: "card-block" }, [el("h3", { text: "Storage" }), el("div", { class: "spinner" })]);
   const libraryCard = settingsForm();
-  const homeCard = el("div", { class: "card-block" }, [el("h3", { text: "Home page" }), el("div", { class: "spinner" })]);
+  const homeCard = el("div", { class: "card-block wide" }, [el("h3", { text: "Home page" }), el("div", { class: "spinner" })]);
   const appearanceCard = appearanceControls();
   const serverCard = el("div", { class: "card-block" }, [el("h3", { text: "Server" }), el("div", { class: "kv" }, [el("span", { class: "tile-muted", text: "Loading…" })])]);
 
-  body.append(el("div", { class: "settings-grid" }, [libraryCard, homeCard, storageCard, appearanceCard, serverCard, backupsCard(), clearCard()]));
+  body.append(el("div", { class: "settings-grid" }, [appearanceCard, libraryCard, storageCard, serverCard, homeCard, clearCard(), backupsCard()]));
 
   try {
     if (!state.settings) await loadSettings();
