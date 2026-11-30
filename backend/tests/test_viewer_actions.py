@@ -6,6 +6,10 @@ green run here means the buttons in the modal are wired to working endpoints.
 
 from __future__ import annotations
 
+from pathlib import PurePath
+
+import json
+
 from tests.support import LibraryTestCase, sample_png
 
 
@@ -136,6 +140,55 @@ class ViewerActionTests(LibraryTestCase):
         self.assertEqual(detail["sampler"], "Euler a")
         self.assertEqual(detail["model_name"], "flux-dev")
         self.assertEqual([tag["name"] for tag in detail["tags"]], ["City"])
+
+class WorkflowDeliveryTests(LibraryTestCase):
+    """The ComfyUI graph stored inside the original: detail, copy, download."""
+
+    GRAPH = {"nodes": [{"id": 12, "type": "KSampler"}], "links": [], "version": 0.4}
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.item = self.create_item(
+            sample_png(text={"workflow": json.dumps(self.GRAPH), "prompt": '{"9": {"class_type": "KSampler"}}'}),
+            title="ComfyUI run",
+        )
+
+    def test_the_detail_says_a_workflow_is_available_without_shipping_it(self) -> None:
+        graph = json.dumps(self.GRAPH)
+        self.assertEqual(self.item["workflow"], {"kind": "workflow", "bytes": len(graph.encode("utf-8"))})
+        self.assertNotIn("KSampler", json.dumps(self.client.json("GET", "/api/items")["items"]))
+
+    def test_the_document_is_served_as_json_and_unchanged(self) -> None:
+        response = self.client.get(f"/api/items/{self.item['id']}/workflow")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.header("content-type"), "application/json; charset=utf-8")
+        self.assertEqual(json.loads(response.body), self.GRAPH)
+
+    def test_a_download_is_a_json_file_named_after_the_material(self) -> None:
+        disposition = self.client.get(f"/api/items/{self.item['id']}/workflow?download=1").header("content-disposition")
+        stem = PurePath(self.item["file_name"]).stem
+        self.assertIn("attachment", disposition)
+        self.assertIn(f"{stem}-workflow.json", disposition)
+
+    def test_inline_delivery_does_not_force_a_download(self) -> None:
+        self.assertIsNone(self.client.get(f"/api/items/{self.item['id']}/workflow").header("content-disposition"))
+
+    def test_the_answer_is_revalidatable_with_an_etag(self) -> None:
+        etag = self.client.get(f"/api/items/{self.item['id']}/workflow").header("etag")
+        again = self.client.get(f"/api/items/{self.item['id']}/workflow", headers={"If-None-Match": etag})
+        self.assertEqual(again.status, 304)
+
+    def test_material_without_a_graph_says_so(self) -> None:
+        plain = self.create_item(sample_png(), title="Plain photo")
+        self.assertIsNone(plain["workflow"])
+        self.assertEqual(self.client.get(f"/api/items/{plain['id']}/workflow").status, 404)
+
+    def test_the_api_prompt_is_a_fallback(self) -> None:
+        api_only = self.create_item(sample_png(text={"prompt": '{"9": {"class_type": "KSampler"}}'}), title="Run")
+        self.assertEqual(api_only["workflow"]["kind"], "prompt")
+        response = self.client.get(f"/api/items/{api_only['id']}/workflow")
+        self.assertEqual(json.loads(response.body), {"9": {"class_type": "KSampler"}})
+
 
     def test_abandoned_upload_is_cancellable(self) -> None:
         upload = self.upload(sample_png())

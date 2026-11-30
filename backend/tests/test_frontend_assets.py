@@ -636,6 +636,24 @@ class ModuleContractTests(unittest.TestCase):
         bar = css[css.index(".viewer-stage-bar {") : css.index(".viewer-stage-bar .icon-button")]
         self.assertIn("position: absolute;", bar)
 
+    def test_the_viewer_hands_over_the_stored_comfyui_graph(self) -> None:
+        # ComfyUI keeps its whole workflow inside the exported file. The detail
+        # payload only says the graph exists and how big it is, so the block shows
+        # up exactly where a copy or a download is possible, and the text itself is
+        # fetched unchanged instead of being parsed and rewritten.
+        viewer = self.modules()["viewer.js"]
+        self.assertIn("function workflowSection", viewer)
+        self.assertIn("workflowSection(item)", viewer)
+        self.assertIn("if (!stored) return null;", viewer)
+        self.assertIn("api.workflowText(", viewer)
+        self.assertIn("/workflow?download=1", viewer)
+
+        api = self.modules()["api.js"]
+        self.assertIn('workflowText: (id) => request("GET", `/api/items/${id}/workflow`, { raw: true })', api)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn(".prompt-block p {", css)
+
     def test_zoomed_media_can_be_dragged_around(self) -> None:
         # A zoomed image usually overflows one axis only, so its scrollbars
         # cannot reach the rest of it: a left-button drag pans both axes.

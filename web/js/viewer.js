@@ -278,7 +278,7 @@ function sideNode(item) {
 
   const body = el("div", { class: "viewer-body" }, viewer.editing
     ? [editSection(item), relationSection(item)]
-    : [actionsNode(item), promptSection(item), descriptionSection(item), metaSection(item), relationSection(item)]);
+    : [actionsNode(item), promptSection(item), descriptionSection(item), workflowSection(item), metaSection(item), relationSection(item)]);
   return el("div", { class: "viewer-side" }, [head, body]);
 }
 
@@ -350,6 +350,36 @@ function promptBlock(label, text, secondary) {
 function descriptionSection(item) {
   if (!item.description) return null;
   return el("div", { class: "prompt-block" }, [el("header", {}, [el("h3", { text: "Description" })]), el("pre", { text: item.description })]);
+}
+
+// ComfyUI keeps its whole graph inside the exported file. The payload only says
+// that it exists and how big it is, so the block appears exactly where a copy or
+// a download is possible.
+function workflowSection(item) {
+  const stored = item.workflow;
+  if (!stored) return null;
+  const label = stored.kind === "workflow" ? "ComfyUI workflow" : "ComfyUI prompt";
+  const note = `${stored.kind === "workflow" ? "Graph of the run, stored inside the file" : "Run parameters stored inside the file"} · ${formatBytes(stored.bytes)}`;
+  return el("div", { class: "prompt-block" }, [
+    el("header", {}, [
+      el("h3", { text: label }),
+      el("button", { class: "icon-button", type: "button", title: `Copy ${label}`, "aria-label": `Copy ${label}`, onclick: () => copyWorkflow(item) }, [icon("copy", "small")]),
+    ]),
+    el("p", { text: note }),
+    el("div", { class: "viewer-actions" }, [
+      el("button", { class: "button", type: "button", onclick: () => copyWorkflow(item) }, [icon("copy", "small"), "Copy workflow"]),
+      el("button", { class: "button", type: "button", onclick: () => downloadUrl(`/api/items/${item.id}/workflow?download=1`) }, [icon("download", "small"), "Download .json"]),
+    ]),
+  ]);
+}
+
+async function copyWorkflow(item) {
+  try {
+    const text = await api.workflowText(item.id);
+    await copy(text, "ComfyUI workflow");
+  } catch (error) {
+    notify.error(error.message || "The workflow could not be read from this file");
+  }
 }
 
 function metaSection(item) {

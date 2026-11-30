@@ -39,17 +39,7 @@ class PromptHints:
 
 def extract(path: Path) -> PromptHints:
     hints = PromptHints()
-    text_blocks: list[str] = []
-    try:
-        if _looks_like_png(path):
-            text_blocks = _png_text_chunks(path)
-        elif _looks_like_jpeg(path):
-            text_blocks = _jpeg_text_blocks(path)
-    except (OSError, zlib.error, ValueError) as exc:
-        log.info("metadata extraction failed for %s: %s", path.name, exc)
-        return hints
-
-    for keyword, text in text_blocks:
+    for keyword, text in _read_text_blocks(path):
         key = keyword.lower()
         if key in ("parameters", "comment", "imagedescription", "xmp-dc:description"):
             _merge_a1111(hints, text)
@@ -61,6 +51,26 @@ def extract(path: Path) -> PromptHints:
 
 
 # --------------------------------------------------------------------- readers
+def text_blocks(path: Path) -> list[tuple[str, str]]:
+    """Every text block a still image carries, as ``(keyword, payload)`` pairs.
+
+    A reader never raises: an unreadable or malformed file simply carries no
+    hints, because a missing convenience must not fail the upload it belongs to.
+    """
+    return _read_text_blocks(path)
+
+
+def _read_text_blocks(path: Path) -> list[tuple[str, str]]:
+    try:
+        if _looks_like_png(path):
+            return _png_text_chunks(path)
+        if _looks_like_jpeg(path):
+            return _jpeg_text_blocks(path)
+    except (OSError, zlib.error, ValueError) as exc:
+        log.info("metadata extraction failed for %s: %s", path.name, exc)
+    return []
+
+
 def _looks_like_png(path: Path) -> bool:
     with path.open("rb") as handle:
         return handle.read(8) == b"\x89PNG\r\n\x1a\n"

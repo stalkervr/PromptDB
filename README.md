@@ -7,6 +7,9 @@ Self-hosted библиотека AI-промптов и медиа: Pinterest-п
 - Не нужен ни Node, ни Redis, ни облако: runtime-зависимость ровно одна — Pillow.
 - Промпты, negative prompt, seed, sampler, steps, CFG и модель подтягиваются из
   метаданных файлов Stable Diffusion / A1111 / ComfyUI автоматически.
+- ComfyUI пишет полный граф генерации внутрь файла (PNG — текстовые чанки, видео —
+  метаданные контейнера), поэтому в карточке есть «Copy workflow» и «Download .json»:
+  граф читается из оригинала и нигде не дублируется.
 - Форма загрузки просит только промпт, negative prompt и группу; теги, описание,
   модель, seed, sampler, steps, CFG и extra parameters лежат в сворачиваемом блоке
   «More fields» и заполняются из метаданных сами.

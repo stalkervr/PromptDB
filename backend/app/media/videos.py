@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 import logging
 import shutil
-import struct
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..config import Config
+from .containers import find_box, iter_boxes
 
 log = logging.getLogger("promptdb.videos")
 
@@ -113,7 +113,7 @@ def _parse_mp4(path: Path) -> VideoInfo | None:
     try:
         size = path.stat().st_size
         with path.open("rb") as handle:
-            moov_offset, moov_size = _find_box(handle, size, b"moov", 0, size, depth_left=1)
+            moov_offset, moov_size = find_box(handle, size, b"moov", 0, size, depth_left=1)
             if moov_offset is None:
                 return None
             handle.seek(moov_offset)
@@ -123,12 +123,12 @@ def _parse_mp4(path: Path) -> VideoInfo | None:
 
     duration: float | None = None
     width = height = None
-    for mvhd in _iter_boxes(body, b"mvhd", depth_left=3):
+    for mvhd in iter_boxes(body, b"mvhd", depth_left=3):
         info = _read_mvhd(body[mvhd[0] : mvhd[0] + mvhd[1]])
         if info:
             duration = info
             break
-    for tkhd_start, tkhd_size in _iter_boxes(body, b"tkhd", depth_left=3):
+    for tkhd_start, tkhd_size in iter_boxes(body, b"tkhd", depth_left=3):
         dims = _read_tkhd(body[tkhd_start : tkhd_start + tkhd_size])
         if dims:
             width, height = dims
@@ -136,55 +136,6 @@ def _parse_mp4(path: Path) -> VideoInfo | None:
     if duration is None and width is None:
         return None
     return VideoInfo(duration=duration, width=width, height=height, source="container")
-
-
-def _find_box(handle, file_size: int, box_type: bytes, start: int, end: int, depth_left: int):
-    offset = start
-    while offset + 8 <= end:
-        handle.seek(offset)
-        header = handle.read(8)
-        if len(header) < 8:
-            return None, None
-        box_size = int.from_bytes(header[:4], "big")
-        name = header[4:8]
-        if box_size == 1:
-            extended = handle.read(8)
-            if len(extended) < 8:
-                return None, None
-            box_size = int.from_bytes(extended, "big")
-            offset_header = 16
-        else:
-            offset_header = 8
-        if box_size < offset_header or offset + box_size > end:
-            return None, None
-        if name == box_type:
-            return offset + offset_header, box_size - offset_header
-        if depth_left > 0 and name in (b"moov", b"trak", b"mdia", b"minf", b"stbl"):
-            inner_offset, inner_size = _find_box(handle, file_size, box_type, offset + offset_header, offset + box_size, depth_left - 1)
-            if inner_offset is not None:
-                return inner_offset, inner_size
-        offset += box_size
-    return None, None
-
-
-def _iter_boxes(body: bytes, box_type: bytes, depth_left: int, offset: int = 0, size: int | None = None):
-    if size is None:
-        size = len(body)
-    cursor = offset
-    while cursor + 8 <= offset + size:
-        box_size = int.from_bytes(body[cursor : cursor + 4], "big")
-        name = body[cursor + 4 : cursor + 8]
-        header = 8
-        if box_size == 1:
-            box_size = int.from_bytes(body[cursor + 8 : cursor + 16], "big")
-            header = 16
-        if box_size < header or cursor + box_size > offset + size:
-            return
-        if name == box_type:
-            yield cursor + header, box_size - header
-        elif depth_left > 0 and name in (b"trak", b"mdia", b"minf", b"stbl", b"udta"):
-            yield from _iter_boxes(body, box_type, depth_left - 1, cursor + header, box_size - header)
-        cursor += box_size
 
 
 def _read_mvhd(body: bytes) -> float | None:
@@ -234,8 +185,3 @@ def _to_float(value) -> float | None:
     except (TypeError, ValueError):
         return None
     return round(result, 3) if result > 0 else None
-
-
-def box(name: bytes, payload: bytes) -> bytes:
-    """Helper used by tests to build tiny containers."""
-    return struct.pack(">I", len(payload) + 8) + name + payload

@@ -115,6 +115,9 @@ export const api = {
   removeFromGroup: (id, groupId) => request("DELETE", `/api/items/${id}/groups/${groupId}`),
   addTag: (id, name) => request("POST", `/api/items/${id}/tags`, { body: { tag_ids: [name] } }),
   removeTag: (id, tagId) => request("DELETE", `/api/items/${id}/tags/${tagId}`),
+  // The stored ComfyUI workflow arrives as the document itself, so it is read as
+  // text: reparsing and re-serializing it would not be the user's graph anymore.
+  workflowText: (id) => request("GET", `/api/items/${id}/workflow`, { raw: true }).then((response) => response.text()),
   groupItems: (groupId, params) => request("GET", `/api/groups/${groupId}/items?${params}`),
   tagItems: (tagId, params) => request("GET", `/api/tags/${tagId}/items?${params}`),
 

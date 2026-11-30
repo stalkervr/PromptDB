@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import struct
 import unittest
 import zlib
@@ -11,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from app.errors import PayloadTooLarge, ValidationError
-from app.media import metadata, videos
+from app.media import containers, metadata, videos, workflow
 from app.media.formats import extension_matches, safe_display_name, sniff
 from app.media.images import make_thumbnail
 from app.media.storage import MediaStorage
@@ -42,7 +43,23 @@ def box(name: bytes, payload: bytes) -> bytes:
     return struct.pack(">I", len(payload) + 8) + name + payload
 
 
-def fake_mp4(width: int = 1280, height: int = 720, duration: float = 12.5) -> bytes:
+def metadata_atoms(tags: dict[str, str]) -> bytes:
+    """``moov > udta > meta`` the way ffmpeg writes it.
+
+    ``keys`` lists the tag names in order, and ``ilst`` refers to them by that
+    1-based index instead of a four character code, which is why a reader has to
+    join the two halves to recover a name.
+    """
+    keys = box(b"keys", b"\x00" * 4 + struct.pack(">I", len(tags)) + b"".join(box(b"mdta", name.encode()) for name in tags))
+    entries = b"".join(
+        box(struct.pack(">I", index + 1), box(b"data", b"\x00" * 4 + b"\x00" * 4 + value.encode()))
+        for index, value in enumerate(tags.values())
+    )
+    meta = box(b"meta", b"\x00" * 4 + box(b"hdlr", b"\x00" * 25) + keys + box(b"ilst", entries))
+    return box(b"udta", meta)
+
+
+def fake_mp4(width: int = 1280, height: int = 720, duration: float = 12.5, tags: dict[str, str] | None = None) -> bytes:
     timescale = 1000
     # version/flags, ctime, mtime, timescale, duration, then rate/volume/etc.
     mvhd = (
@@ -59,7 +76,8 @@ def fake_mp4(width: int = 1280, height: int = 720, duration: float = 12.5) -> by
     tkhd += struct.pack(">9I", 0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000)
     tkhd += struct.pack(">II", width << 16, height << 16)
     trak = box(b"tkhd", tkhd)
-    moov = box(b"moov", box(b"mvhd", mvhd) + box(b"trak", trak))
+    udta = metadata_atoms(tags or {})
+    moov = box(b"moov", box(b"mvhd", mvhd) + box(b"trak", trak) + udta)
     ftyp = box(b"ftyp", b"isom" + b"\x00\x00\x02\x00" + b"isomiso2mp41")
     return ftyp + moov + box(b"mdat", b"\x00" * 64)
 
@@ -321,6 +339,52 @@ class VideoTest(unittest.TestCase):
         self.assertFalse(target.exists())
 
 
+class WorkflowTest(unittest.TestCase):
+    """ComfyUI stores its whole graph in the file; the library has to hand it back."""
+
+    GRAPH = {"nodes": [{"id": 7, "type": "KSampler"}], "links": [], "version": 0.4}
+    API_FORM = {"7": {"class_type": "KSampler", "inputs": {"seed": 3}}}
+
+    def setUp(self) -> None:
+        self.storage = TempStorage()
+        self.root = self.storage.root
+
+    def tearDown(self) -> None:
+        self.storage.cleanup()
+
+    def _extract(self, payload: bytes, name: str = "run.png") -> workflow.Workflow | None:
+        path = self.root / name
+        path.write_bytes(payload)
+        return workflow.extract(path)
+
+    def test_the_graph_is_preferred_over_the_api_prompt(self) -> None:
+        found = self._extract(
+            png_bytes(text={"prompt": json.dumps(self.API_FORM), "workflow": json.dumps(self.GRAPH)})
+        )
+        self.assertIsNotNone(found)
+        self.assertEqual(found.kind, "workflow")
+        self.assertEqual(json.loads(found.text), self.GRAPH)
+        self.assertEqual(found.summary(), {"kind": "workflow", "bytes": len(found.text.encode("utf-8"))})
+
+    def test_the_compressed_prompt_is_used_when_no_graph_is_stored(self) -> None:
+        found = self._extract(png_bytes(text={"prompt": json.dumps(self.API_FORM)}))
+        self.assertEqual((found.kind, json.loads(found.text)), ("prompt", self.API_FORM))
+
+    def test_a_text_block_that_is_not_a_graph_is_ignored(self) -> None:
+        self.assertIsNone(self._extract(png_bytes(text={"workflow": "a cat, cinematic"})))
+        self.assertIsNone(self._extract(png_bytes()))
+
+    def test_the_graph_survives_the_video_container(self) -> None:
+        payload = fake_mp4(tags={"prompt": json.dumps(self.API_FORM), "workflow": json.dumps(self.GRAPH)})
+        found = self._extract(payload, name="run.mp4")
+        self.assertEqual((found.kind, json.loads(found.text)), ("workflow", self.GRAPH))
+
+    def test_the_container_metadata_matches_what_ffprobe_sees(self) -> None:
+        path = self.root / "run.mp4"
+        path.write_bytes(fake_mp4(tags={"workflow": json.dumps(self.GRAPH)}))
+        self.assertEqual(containers.user_text_blocks(path)[0], ("workflow", json.dumps(self.GRAPH)))
+
+
 class MetadataTest(unittest.TestCase):
     def setUp(self) -> None:
         self.storage = TempStorage()
@@ -358,7 +422,7 @@ class MetadataTest(unittest.TestCase):
             "2": {"class_type": "CLIPTextEncode", "inputs": {"text": "short"}},
             "3": {"class_type": "CLIPTextEncode", "inputs": {"text": "a very long robot prompt"}},
         }
-        hints = self._extract({"prompt": __import__("json").dumps(workflow)})
+        hints = self._extract({"prompt": json.dumps(workflow)})
         self.assertEqual(hints.prompt, "a very long robot prompt")
         self.assertEqual(hints.model_name, "sd_xl_base_1.0.safetensors")
         self.assertTrue(hints.extra["comfyui"])

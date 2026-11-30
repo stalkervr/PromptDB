@@ -981,6 +981,7 @@ body.modal-open .main-scroll { overflow: hidden; }
 }
 .prompt-block header { display: flex; align-items: center; gap: 8px; }
 .prompt-block header h3 { flex: 1; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.prompt-block p { margin: 0; color: var(--text-muted); font-size: 0.85rem; }
 .prompt-block pre {
   margin: 0;
   white-space: pre-wrap;

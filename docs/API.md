@@ -160,7 +160,9 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 
 В детали добавлены `description`, `prompt`, `negative_prompt`, `seed`, `sampler`,
 `steps`, `cfg_scale`, `file_name`, `extra_parameters` (объект или `null`),
-`has_thumb`, `has_preview`.
+`has_thumb`, `has_preview` и `workflow` — `{kind: "workflow"|"prompt", bytes: N}`
+или `null`. Сам граф в деталь не кладётся: он весит сотни килобайт и нужен только
+тогда, когда пользователь жмёт «скопировать» или «скачать».
 
 ## Файлы
 
@@ -169,6 +171,7 @@ curl -u admin:secret -H 'X-Requested-With: fetch' -H 'Content-Type: application/
 | `GET`/`HEAD /api/items/{id}/file` | оригинал; `?download=1` — `Content-Disposition: attachment` |
 | `GET /api/items/{id}/thumb` | миниатюра; `Cache-Control: public, max-age=31536000, immutable` |
 | `GET /api/items/{id}/preview` | превью-кадр видео |
+| `GET`/`HEAD /api/items/{id}/workflow` | ComfyUI-граф из оригинала как `application/json`; `?download=1` — вложение `<имя>-workflow.json`; `404`, если файл его не содержит |
 
 Путь на диске берётся из строки базы, поэтому path traversal структурно невозможен.
 Поддержаны `ETag`/`If-None-Match` (`304`), `Accept-Ranges: bytes` и `Range` → `206`

@@ -48,7 +48,7 @@ def serve(app, request, params, kind: str) -> Response:
         raise NotFound(f"{kind} file is missing on disk") from None
 
     content_type = _content_type(path, row, kind)
-    etag = f'"{row["id"]}-{_version(row)}-{kind}-{stat.st_size}"'
+    etag = f'"{row["id"]}-{file_version(row)}-{kind}-{stat.st_size}"'
     cache = "public, max-age=31536000, immutable" if kind in ("thumb", "preview") else "private, max-age=0, must-revalidate"
     headers = {
         "Content-Type": content_type,
@@ -120,7 +120,8 @@ def _parse_range(header: str, size: int) -> tuple[int, int] | None:
     return start, min(end, size - 1)
 
 
-def _version(row) -> str:
+def file_version(row) -> str:
+    """Cache key fragment that changes whenever the row was touched."""
     return str(row["updated_at"]).replace(":", "").replace("-", "")
 
 

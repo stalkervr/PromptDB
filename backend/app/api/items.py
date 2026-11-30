@@ -11,7 +11,7 @@ from ..media import images, videos
 from ..queries import FeedQuery, Filters
 from ..serializers import detail_item, list_item
 from ..web.response import Response, json_response, no_content
-from . import media_files
+from . import media_files, workflows
 
 
 def register(app) -> None:
@@ -27,6 +27,7 @@ def register(app) -> None:
     app.router.add("POST", "/api/items/{id}/tags", add_tag)
     app.router.add("DELETE", "/api/items/{id}/tags/{tag_id}", remove_tag)
     media_files.register(app)
+    workflows.register(app)
 
 
 # ----------------------------------------------------------------------- list
@@ -334,7 +335,9 @@ def fetch_detail(app, media_id: int) -> dict:
     if row is None:
         raise NotFound("media item not found")
     groups, tags = queries.item_relations(app.db, media_id)
-    return detail_item(row, groups, tags)
+    detail = detail_item(row, groups, tags)
+    detail["workflow"] = workflows.summary_for(app, row)
+    return detail
 
 
 def _row_or_404(app, raw_id: str):
