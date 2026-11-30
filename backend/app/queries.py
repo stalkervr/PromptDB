@@ -35,6 +35,8 @@ class Filters:
     #: home page curation: only these groups are on the home feed; None keeps
     #: every material (an explicit group filter, a group/tag listing, ?home=all)
     home_group_ids: list[int] | None = None
+    #: only materials that belong to no group at all (the "No group" listing)
+    no_group_only: bool = False
     #: a filter was requested but resolved to nothing (e.g. unknown tag name)
     match_nothing: bool = False
 
@@ -48,6 +50,7 @@ class Filters:
             or self.tag_ids
             or self.model_name
             or self.with_prompt_only
+            or self.no_group_only
         )
 
 
@@ -111,6 +114,11 @@ class FeedQuery:
                 clauses.extend(_link_clauses("media_groups", "group_id", filters.home_group_ids, "home", "any", params))
         if filters.tag_ids:
             clauses.extend(_link_clauses("media_tags", "tag_id", filters.tag_ids, "tag", filters.tag_match, params))
+        if filters.no_group_only:
+            # Materials the user never put into a group. Without this listing they
+            # would be reachable nowhere: the home page is curated by group, and the
+            # Groups page lists groups, not materials.
+            clauses.append("NOT EXISTS (SELECT 1 FROM media_groups mg WHERE mg.media_id = m.id)")
 
         search = filters.search.strip()
         if search:

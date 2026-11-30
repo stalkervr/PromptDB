@@ -85,6 +85,7 @@ def stats(app, request, params) -> Response:
         "with_prompt": _scalar(db, "SELECT COUNT(*) FROM media_items WHERE prompt <> ''"),
         "groups": _scalar(db, "SELECT COUNT(*) FROM groups"),
         "tags": _scalar(db, "SELECT COUNT(*) FROM tags"),
+        "ungrouped": _scalar(db, "SELECT COUNT(*) FROM media_items WHERE NOT EXISTS (SELECT 1 FROM media_groups mg WHERE mg.media_id = media_items.id)"),
     }
     usage = app.storage.usage()
     counts["storage"] = {

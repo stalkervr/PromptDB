@@ -73,6 +73,8 @@ def filters_from_request(app, request, *, force_group: int | None = None, force_
     if sort not in queries.SORTS:
         raise BadRequest(f"sort must be one of: {', '.join(sorted(queries.SORTS))}")
 
+    no_group = request.query("no_group") in ("1", "true", "yes")
+
     return Filters(
         search=request.query("q", "") or "",
         media_type=media_type,
@@ -84,21 +86,23 @@ def filters_from_request(app, request, *, force_group: int | None = None, force_
         model_name=(request.query("model") or None),
         with_prompt_only=request.query("has_prompt") in ("1", "true", "yes"),
         sort=sort,
-        home_group_ids=_home_scope(app, request, force_group=force_group, force_tag=force_tag),
+        no_group_only=no_group,
+        home_group_ids=_home_scope(app, request, force_group=force_group, force_tag=force_tag, no_group=no_group),
         match_nothing=_requested_but_unresolved(app, request, skip_group=force_group, skip_tag=force_tag),
     )
 
 
-def _home_scope(app, request, *, force_group: int | None, force_tag: int | None) -> list[int] | None:
+def _home_scope(app, request, *, force_group: int | None, force_tag: int | None, no_group: bool) -> list[int] | None:
     """Limit the feed to the groups picked for the home page (Settings → Home page).
 
     Navigating somewhere on purpose keeps everything visible: a group/tag
-    listing, or an explicit ``?group=`` filter. ``?home=all`` is how the
+    listing, an explicit ``?group=`` filter, or the "No group" listing (which by
+    definition holds materials of no group at all). ``?home=all`` is how the
     Favorites page asks for the whole library.
     """
     if (request.query("home") or "").strip().lower() in ("all", "any", "off", "0"):
         return None
-    if force_group is not None or force_tag is not None or request.query_list("group"):
+    if no_group or force_group is not None or force_tag is not None or request.query_list("group"):
         return None
     return queries.visible_group_ids(app.db)
 
