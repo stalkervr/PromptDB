@@ -157,7 +157,7 @@ class ModuleContractTests(unittest.TestCase):
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         shell = css[css.index("body {\n") : css.index(".sprite {")]
         self.assertIn("grid-template-rows: auto minmax(0, 1fr) auto;", shell)
-        self.assertIn('grid-template-areas: "sidebar topbar" "sidebar main" "sidebar footer";', shell)
+        self.assertIn('grid-template-areas: "sidebar topbar frame" "sidebar main frame" "sidebar footer frame";', shell)
 
         sidebar = css[css.index(".sidebar {") : css.index(".brand {")]
         self.assertIn("grid-row: 1 / 4;", sidebar)
@@ -213,6 +213,42 @@ class ModuleContractTests(unittest.TestCase):
         mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
         self.assertIn("width: 246px;", mobile)
         self.assertIn("clip-path: none;", mobile)
+
+    def test_the_feed_sits_inside_one_dark_frame(self) -> None:
+        # Rail, top panel and counters share one dark ground, closed on the right
+        # by a narrow strip, so the feed reads as a light panel set into a frame.
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<div class="frame" aria-hidden="true"></div>', html)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--frame-width: 16px;", css)
+
+        shell = css[css.index("body {\n") : css.index(".sprite {")]
+        self.assertIn("grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--frame-width);", shell)
+        self.assertIn('grid-template-areas: "sidebar topbar frame" "sidebar main frame" "sidebar footer frame";', shell)
+        self.assertIn("background: var(--rail-bg);", shell)
+
+        blocks = (
+            (".sidebar {", ".brand {"),
+            (".topbar {", ".topbar-menu {"),
+            (".footer {", ".footer-stats {"),
+            (".frame {", ".topbar {"),
+        )
+        for start, end in blocks:
+            block = css[css.index(start) : css.index(end)]
+            self.assertIn("background: var(--rail-bg);", block, f"{start} must join the frame colour")
+
+        panel = css[css.index(".main {\n") : css.index(".active-filter {")]
+        self.assertIn("background: var(--bg);", panel)
+        self.assertIn("border-radius: var(--panel-radius);", panel)
+
+        # Only the controls inside the frame switch to dark colours; the dialogs
+        # and panels in the feed keep the theme palette.
+        self.assertIn('.topbar .chip[aria-pressed="true"] { background: var(--rail-brand);', css)
+        self.assertIn('.chip[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }', css)
+
+        mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
+        self.assertIn(".frame { display: none; }", mobile)
 
         source = self.modules()["main.js"]
         self.assertIn('els.sidebar.querySelectorAll(".nav-item")', source)
