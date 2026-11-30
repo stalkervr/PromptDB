@@ -114,6 +114,7 @@ function applyDetail(detail) {
 function stageNode(item) {
   const stage = el("div", { class: "viewer-stage" });
   const scroll = el("div", { class: "viewer-stage-scroll" });
+  const pan = attachPan(stage, scroll);
   let zoomTarget = null;
 
   if (item.media_type === "video") {
@@ -123,9 +124,17 @@ function stageNode(item) {
     if (item.width && item.height) video.style.aspectRatio = `${item.width} / ${item.height}`;
     scroll.append(video);
   } else {
-    const image = el("img", { src: cacheBusted(item.file_url, item.updated_at), alt: item.title || `Material ${item.id}`, decoding: "async" });
+    const image = el("img", {
+      src: cacheBusted(item.file_url, item.updated_at),
+      alt: item.title || `Material ${item.id}`,
+      decoding: "async",
+      draggable: "false",
+    });
     if (item.width && item.height) image.style.aspectRatio = `${item.width} / ${item.height}`;
-    image.addEventListener("click", () => toggleZoom(stage, image));
+    image.addEventListener("click", () => {
+      if (pan.consumeDrag()) return;
+      toggleZoom(stage, image);
+    });
     scroll.append(image);
     zoomTarget = image;
   }
@@ -166,9 +175,68 @@ function navButton(name, label, onClick) {
   );
 }
 
+// A zoomed image usually overflows in one direction only, so its scrollbars
+// cannot reach the rest of it: dragging with the left button pans both axes.
+// A drag is never mistaken for the click that leaves zoom mode.
+function attachPan(stage, scroll) {
+  let gesture = null;
+  let dragged = false;
+
+  scroll.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !stage.classList.contains("is-zoomed")) return;
+    gesture = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      left: scroll.scrollLeft,
+      top: scroll.scrollTop,
+    };
+  });
+
+  scroll.addEventListener("pointermove", (event) => {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    const dx = event.clientX - gesture.x;
+    const dy = event.clientY - gesture.y;
+    if (!dragged) {
+      if (Math.abs(dx) + Math.abs(dy) < 4) return;
+      dragged = true;
+      stage.classList.add("is-panning");
+      scroll.setPointerCapture?.(event.pointerId);
+    }
+    scroll.scrollLeft = gesture.left - dx;
+    scroll.scrollTop = gesture.top - dy;
+    event.preventDefault();
+  });
+
+  const release = (event) => {
+    if (!gesture || event.pointerId !== gesture.id) return;
+    if (scroll.hasPointerCapture?.(event.pointerId)) scroll.releasePointerCapture(event.pointerId);
+    gesture = null;
+    stage.classList.remove("is-panning");
+  };
+
+  scroll.addEventListener("pointerup", release);
+  scroll.addEventListener("pointercancel", release);
+
+  return {
+    consumeDrag() {
+      const value = dragged;
+      dragged = false;
+      return value;
+    },
+  };
+}
+
 function toggleZoom(stage, image) {
   const zoomed = !stage.classList.contains("is-zoomed");
   stage.classList.toggle("is-zoomed", zoomed);
+  if (!zoomed) {
+    const box = stage.querySelector(".viewer-stage-scroll");
+    if (box) {
+      box.scrollLeft = 0;
+      box.scrollTop = 0;
+    }
+  }
   if (zoomed) {
     const natural = image.naturalWidth || image.clientWidth * 2;
     image.style.width = `${Math.round(Math.max(image.clientWidth * 1.8, Math.min(natural, image.clientWidth * 4)))}px`;

@@ -728,8 +728,14 @@ body.modal-open .main { overflow: hidden; }
   overflow: auto;
   align-items: start;
   justify-items: start;
+  touch-action: none;
 }
 .viewer-stage.is-zoomed img { max-width: none; max-height: none; cursor: zoom-out; }
+/* Dragging pans the scroll box: the cursor and the selection guard change only
+   once the pointer has actually moved, so a plain click still leaves zoom. */
+.viewer-stage.is-panning { user-select: none; }
+.viewer-stage.is-panning .viewer-stage-scroll { cursor: grabbing; }
+.viewer-stage.is-panning img { cursor: grabbing; }
 .viewer-stage:not(.is-zoomed) img { cursor: zoom-in; }
 .viewer-stage-bar {
   position: absolute;

@@ -246,6 +246,28 @@ class ModuleContractTests(unittest.TestCase):
         bar = css[css.index(".viewer-stage-bar {") : css.index(".viewer-stage-bar .icon-button")]
         self.assertIn("position: absolute;", bar)
 
+    def test_zoomed_media_can_be_dragged_around(self) -> None:
+        # A zoomed image usually overflows one axis only, so its scrollbars
+        # cannot reach the rest of it: a left-button drag pans both axes.
+        source = self.modules()["viewer.js"]
+        for event in ("pointerdown", "pointermove", "pointerup", "pointercancel"):
+            self.assertIn(f'scroll.addEventListener("{event}"', source)
+        self.assertIn("scroll.scrollLeft = gesture.left - dx;", source)
+        self.assertIn("scroll.scrollTop = gesture.top - dy;", source)
+        self.assertIn('stage.classList.add("is-panning")', source)
+        self.assertIn('stage.classList.remove("is-panning")', source)
+        self.assertIn("if (pan.consumeDrag()) return;", source)
+        self.assertIn('draggable: "false"', source)
+        self.assertRegex(source, r"if \(!zoomed\) \{[\s\S]{0,160}scrollLeft = 0;")
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        zoom = css[css.index(".viewer-stage.is-zoomed .viewer-stage-scroll {") : css.index(".viewer-stage.is-zoomed img")]
+        self.assertIn("overflow: auto;", zoom)
+        self.assertIn("touch-action: none;", zoom)
+        panning = css[css.index(".viewer-stage.is-panning {") : css.index(".viewer-stage.is-panning img")]
+        self.assertIn("user-select: none;", panning)
+        self.assertIn("cursor: grabbing;", panning)
+
     def test_dialogs_are_a_quarter_smaller_than_the_first_cut(self) -> None:
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         self.assertIn("--viewer-width: 1065px;", css)
