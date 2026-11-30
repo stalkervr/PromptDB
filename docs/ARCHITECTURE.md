@@ -10,10 +10,11 @@ stdlib). Никаких внешних сервисов: база — файл S
    │ JSON API · HTTP Basic + session cookie · Range для видео/файлов
    ▼
 backend/app/web      сервер, роутер, запрос/ответ, multipart, раздача static
-backend/app/api      items · groups · tags · uploads · system · media_files
+backend/app/api      items · groups · tags · uploads · system · media_files · backups
 backend/app/queries  SQL: поиск, фильтры, сортировка, пагинация
 backend/app/media    хранилище файлов, миниатюры, метаданные, загрузка, видео
 backend/app/db.py    соединения, pragma, миграции, настройки
+backend/app/backups.py снимок SQLite → tar.gz, хранение, расписание, откат
 backend/app/auth.py  HTTP Basic, scrypt, session-токены
 backend/app/config.py переменные окружения
    ▼

@@ -52,6 +52,12 @@
 | `GET /api/stats` | счётчики и объём хранилища |
 | `GET /api/settings` | эффективные настройки |
 | `PUT /api/settings` | меняет `thumbnail_max_edge` (64–2048) и `items_per_page` (1–500) |
+| `GET /api/backups` | каталог копий, настройки хранения, когда следующая автоматическая |
+| `POST /api/backups` | копия сейчас; необязательное тело `{dir, keep}` → `201` |
+| `PUT /api/backups/settings` | `{dir, keep, auto_enabled, auto_time}` — хотя бы одно поле |
+| `POST /api/backups/restore` | `{"name": "…"}` — живая библиотека заменяется копией |
+| `GET /api/backups/{name}/download` | сам архив, `application/gzip` |
+| `DELETE /api/backups/{name}` | удалить архив, библиотеку не трогая |
 
 Значения, сохранённые через `PUT /api/settings`, хранятся в базе и имеют приоритет
 над переменными окружения.
@@ -68,6 +74,36 @@
                        "uploads": {"files": 0, "bytes": 0}},
              "database_bytes": 1048576}}
 ```
+
+## Резервные копии
+
+Копия — один `promptdb-<UTC>.tar.gz`: `library.db`, `originals/`, `thumbs/`,
+`previews/` и `manifest.json`. Формат совпадает с `scripts/backup.sh`, поэтому
+архивы взаимозаменяемы.
+
+```json
+{"dir": "/srv/promptdb/backups", "keep": 2, "auto_enabled": true,
+ "auto_time": "03:15", "next_run": "2026-11-30",
+ "last": {"run": "2026-11-29T03:15:04+00:00",
+          "file": "promptdb-20261129-031500Z.tar.gz", "status": "ok"},
+ "max_keep": 60, "exists": true,
+ "archives": [{"name": "promptdb-20261129-031500Z.tar.gz", "bytes": 1048576,
+               "modified_at": "2026-11-29T03:15:04+00:00"}]}
+```
+
+- `keep` — 0…60, `0` значит «хранить всё»; при уменьшении лишнее удаляется сразу.
+- `auto_time` — `HH:MM` локального времени сервера, одна копия в сутки.
+- `PUT /api/backups/settings` с пустым телом даёт `422`; пустой `dir` — тоже.
+- `POST /api/backups` добавляет к ответу `archive` и `pruned` — какие архивы
+  удалены по правилу хранения.
+- `POST /api/backups/restore` добавляет `from`, `counts`, `manifest`, `kept` и
+  `safety` — архив живой библиотеки, написанный перед откатом. Живой каталог при
+  этом переезжает в `<data>.before-restore.<UTC>`.
+- `name` — только имя файла из каталога копий: путь из запроса не используется,
+  чужой путь даёт `422`, несуществующий архив — `404`.
+- Пока идёт копия или откат, остальные запросы дают `409`.
+- При включённой аутентификации `restore` отдаёт новый `Set-Cookie`: таблица
+  сессий тоже пришла из архива.
 
 ## Загрузка файла → создание элемента
 

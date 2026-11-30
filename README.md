@@ -16,6 +16,8 @@ Self-hosted библиотека AI-промптов и медиа: Pinterest-п
   модель, seed, sampler, steps, CFG и extra parameters лежат в сворачиваемом блоке
   «More fields» и заполняются из метаданных сами.
 - Всё хранится локально: `library.db` + оригиналы, миниатюры и превью в одном каталоге.
+- Копии библиотеки прямо из настроек: копия одним нажатием, хранение последних N
+  (по умолчанию 2), автоматическая копия раз в сутки и откат на любую из копий.
 - Интерфейс: masonry-лента с бесконечной прокруткой, просмотр с копированием промпта,
   поиск и фильтры, панели групп/тегов, настройки, светлая и тёмная темы.
 
@@ -91,21 +93,24 @@ python3 -m app previews               # пересобрать недостаю�
 | `PROMPTDB_USERNAME`, `PROMPTDB_PASSWORD_HASH`, `PROMPTDB_AUTH_REALM` | `admin`, пусто, `PromptDB` | HTTP Basic + вход в интерфейс |
 | `PROMPTDB_COOKIE_SECURE` | `false` | `true` за HTTPS — cookie только по TLS |
 | `PROMPTDB_FFMPEG_PATH`, `PROMPTDB_FFPROBE_PATH` | `ffmpeg`, `ffprobe` | пути к бинарникам |
+| `PROMPTDB_BACKUP_DIR` | `./backups` | каталог копий по умолчанию; переопределяется в Настройки → Backups |
 | `PROMPTDB_LOG_LEVEL` | `info` | `debug` / `info` / `warning` / `error` |
 
-`PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_UID`, `PROMPTDB_GID`,
-`PROMPTDB_BACKUP_DIR`, `PROMPTDB_BACKUP_KEEP` относятся к compose и скриптам, а не
-к приложению.
+`PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_UID`, `PROMPTDB_GID` относятся к
+compose, а `PROMPTDB_BACKUP_KEEP` — к `scripts/backup.sh`. `PROMPTDB_BACKUP_DIR`
+читает и приложение: это каталог по умолчанию, сохранённая в Настройках папка важнее.
 
 Размеры миниатюр и страницы ленты можно менять в интерфейсе (Настройки) — сохранённое
 значение в базе важнее переменной окружения.
+
+Там же делаются и восстанавливаются копии библиотеки — см. [docs/BACKUP.md](docs/BACKUP.md).
 
 ## Команды
 
 ```bash
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
-make test       # 177 тестов backend (unittest)
+make test       # 269 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups
