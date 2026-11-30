@@ -82,7 +82,8 @@ restore-check:
 	echo "checked into $$dir — delete it when done"
 
 perms:
-	chown -R 10001:10001 $(DATA_DIR)
+	mkdir -p $(DATA_DIR) $(BACKUP_DIR)
+	chown -R 10001:10001 $(DATA_DIR) $(BACKUP_DIR)
 
 hash-password:
 	cd backend && $(PY) -m app hash-password

@@ -50,6 +50,11 @@ make hash-password                                  # запросит паро�
 docker compose up -d
 ```
 
+Копии библиотеки (Настройки → Backups) пишутся в контейнере в `/backups`, он
+смонтирован из `./backups` на хосте (`PROMPTDB_BACKUP_HOST`) — иначе архивы исчезнут
+при пересоздании контейнера. `make perms` выставляет права и на `./data`, и на
+`./backups`.
+
 Хотите наполнить библиотеку демо-материалом:
 
 ```bash
@@ -115,8 +120,9 @@ export PROMPTDB_USERNAME=admin PROMPTDB_PASSWORD_HASH='<хэш>'
 | `PROMPTDB_BACKUP_DIR` | `./backups` | каталог копий по умолчанию; переопределяется в Настройки → Backups |
 | `PROMPTDB_LOG_LEVEL` | `info` | `debug` / `info` / `warning` / `error` |
 
-`PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_UID`, `PROMPTDB_GID` относятся к
-compose, а `PROMPTDB_BACKUP_KEEP` — к `scripts/backup.sh`. `PROMPTDB_BACKUP_DIR`
+`PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_BACKUP_HOST`, `PROMPTDB_UID`,
+`PROMPTDB_GID` относятся к compose, а `PROMPTDB_BACKUP_KEEP` — к
+`scripts/backup.sh`. `PROMPTDB_BACKUP_DIR`
 читает и приложение: это каталог по умолчанию, сохранённая в Настройках папка важнее.
 
 Размеры миниатюр и страницы ленты можно менять в интерфейсе (Настройки) — сохранённое
@@ -130,7 +136,7 @@ compose, а `PROMPTDB_BACKUP_KEEP` — к `scripts/backup.sh`. `PROMPTDB_BACKUP_
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
 make run        # запуск на хосте без Docker (python start.py serve)
-make test       # 338 тестов backend (unittest)
+make test       # 340 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups

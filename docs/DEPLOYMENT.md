@@ -17,10 +17,26 @@ docker compose logs -f promptdb
 скопировать его, войти, затем задать свой хэш (`make hash-password`) и
 перезапустить контейнер.
 
-Образ: multi-stage, базовый `python:3.12-slim`, Pillow ставится из колёс,
-`ffmpeg`/`ffprobe` — из apt. Процесс работает под пользователем `promptdb`
-(uid/gid 10001), с `init: true` и `no-new-privileges`. Порт по умолчанию
-публикуется только на `127.0.0.1:8765`.
+Образ: базовый `python:3.12-slim`, Pillow ставится в `site-packages` того же
+интерпретатора и проверяется импортом прямо на сборке (молча пропавший Pillow —
+это потерянные миниатюры, а не ошибка запуска), `ffmpeg`/`ffprobe` — из apt.
+Процесс работает под пользователем `promptdb` (uid/gid 10001), с `init: true` и
+`no-new-privileges`. Порт по умолчанию публикуется только на `127.0.0.1:8765`.
+Миниатюры и кадры видео включены: в образе есть и Pillow, и ffmpeg.
+
+### После запуска
+
+```bash
+docker compose ps                        # STATUS должен стать "healthy"
+docker compose exec promptdb stats        # счётчики библиотеки
+docker compose exec promptdb python -c "import PIL; print('Pillow', PIL.__version__)"
+docker compose exec promptdb python -c "import os; p=os.environ['PROMPTDB_BACKUP_DIR']; print(p, os.access(p, os.W_OK))"
+curl -s localhost:8765/api/health
+```
+
+Второй вызов печатает версию Pillow, третий — каталог копий и флаг «можно писать».
+`PROMPTDB_BACKUP_DIR` в контейнере равен `/backups` и смонтирован из
+`PROMPTDB_BACKUP_HOST` (по умолчанию `./backups`).
 
 ### Каталог данных и права
 
@@ -35,16 +51,38 @@ data/
 └── uploads/              временные загрузки
 ```
 
+Копии из интерфейса лежат в `PROMPTDB_BACKUP_HOST` (по умолчанию `./backups`) —
+он смонтирован в `/backups`. В каталоге данных его держать нельзя, приложение
+откажет.
+
 Если контейнер пишет `unable to open database file` или `Permission denied`,
 совместите uid/gid с владельцем каталога:
 
 ```bash
-make perms                        # chown -R 10001:10001 ./data
+make perms                        # chown -R 10001:10001 ./data ./backups
 # либо в .env: PROMPTDB_UID=$(id -u) PROMPTDB_GID=$(id -g), затем docker compose up -d
 ```
 
 Можно доверить каталог Docker'у: заменить bind-mount на именованный volume
 (`promptdb-data:/data`) в `docker-compose.yml`.
+
+### Перенос существующей библиотеки
+
+Хост-приложение и контейнер не должны работать с одним `./data` одновременно —
+выберите что-то одно. Чтобы файлы в `data/` оставались принадлежащими вашему
+пользователю, укажите свой uid/gid в `.env` (`make perms` для этого не нужен, он
+как раз перекладывает владение на `10001`):
+
+```bash
+PROMPTDB_UID=$(id -u)
+PROMPTDB_GID=$(id -g)
+docker compose up -d
+```
+
+Затем откройте Настройки → Backups: сохранённая папка копий — абсолютный путь
+конкретного хоста (например `/home/user/PromptDB/backups`), и из контейнера её не
+видно, создание копии ответит «the backup directory cannot be created». Замените её
+на `/backups` — этот каталог уже смонтирован из `PROMPTDB_BACKUP_HOST`.
 
 ### Обновление
 
@@ -150,6 +188,7 @@ server {
 | у видео нет превью-кадра (`has_preview: false`) | в образе/хосте нет `ffmpeg`; проверьте `PROMPTDB_FFMPEG_PATH`, затем `python3 -m app previews`. Лента при этом всё равно показывает первый кадр — его рисует браузер |
 | `413` от nginx, а не от приложения | `client_max_body_size` меньше `PROMPTDB_MAX_UPLOAD_MB` |
 | миниатюри нет, `has_thumb: false` | в Pillow нет кодека нужного формата; миниатюра пишется в PNG/JPEG либо пропускается |
+| миниатюр нет вообще, интерфейс при этом работает | Pillow не импортируется: `docker compose exec promptdb python -c "import PIL; print(PIL.__version__)"`. Сборка образа проверяет импорт, так что помогает `docker compose build --no-cache` |
 | браузер снова спрашивает пароль | сессия живёт 30 дней; убедитесь, что cookie не отбрасывается (`PROMPTDB_COOKIE_SECURE` ≠ HTTPS) |
 
 Полезные команды:

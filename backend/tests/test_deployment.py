@@ -174,6 +174,29 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("/data", compose)
         self.assertIn("PROMPTDB_DATA_DIR: /data", compose)
 
+    def test_pillow_reaches_the_interpreter_that_runs_the_app(self) -> None:
+        # Pillow is optional at import time, so a broken install does not stop the
+        # container: the library simply loses every thumbnail. "pip install --prefix"
+        # without a real venv writes to a directory the interpreter never searches,
+        # hence the plain install plus an import that fails the build.
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertNotIn("--prefix", dockerfile)
+        self.assertIn("pip install --no-cache-dir", dockerfile)
+        self.assertIn("import PIL.Image", dockerfile)
+        self.assertIn("python -m app --help", dockerfile)
+
+    def test_the_container_keeps_its_backup_directory_outside_the_image(self) -> None:
+        # Settings → Backups is only useful if the archives outlive the container,
+        # and the app refuses to write them under /data, so the image needs its own
+        # writable folder that compose mounts from the host.
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("PROMPTDB_BACKUP_DIR=/backups", dockerfile)
+        self.assertIn("/backups", dockerfile.split("chown -R promptdb:promptdb")[1].splitlines()[0])
+
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("PROMPTDB_BACKUP_DIR: /backups", compose)
+        self.assertIn("${PROMPTDB_BACKUP_HOST:-./backups}:/backups", compose)
+
     def test_requirements_match_the_only_runtime_dependency(self) -> None:
         text = (ROOT / "backend/requirements.txt").read_text(encoding="utf-8")
         packages = [line.split("#")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]

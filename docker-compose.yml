@@ -29,17 +29,19 @@ services:
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
       PROMPTDB_LOG_LEVEL: ${PROMPTDB_LOG_LEVEL:-info}
       TZ: ${TZ:-UTC}
-      # Where the app writes its own copies (Settings → Backups). Keep it outside
-      # /data — the app refuses a backup folder inside the library — and mount it,
-      # or the archives are lost when the container is recreated.
-      # PROMPTDB_BACKUP_DIR: /backups
+      # Where the app writes its own copies (Settings → Backups). Fixed inside the
+      # image because the app refuses to keep archives under /data; the host folder
+      # that shows up here is PROMPTDB_BACKUP_HOST below.
+      PROMPTDB_BACKUP_DIR: /backups
     volumes:
       # One directory holds everything: library.db, originals, thumbs, previews.
       # Swap in a named volume (promptdb-data:/data) if you prefer Docker to own it.
       - ${PROMPTDB_DATA_HOST:-./data}:/data
+      # Settings → Backups writes here. Without this mount the archives live only
+      # inside the container and are gone as soon as it is recreated.
+      - ${PROMPTDB_BACKUP_HOST:-./backups}:/backups
       # To keep the library on a different disk, mount it over the defaults:
       # - /mnt/media/promptdb/originals:/data/originals
-      # - ./backups:/backups
     user: "${PROMPTDB_UID:-10001}:${PROMPTDB_GID:-10001}"
     healthcheck:
       test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PROMPTDB_PORT','8765')+'/api/health', timeout=4)"]

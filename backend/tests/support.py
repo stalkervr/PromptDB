@@ -26,6 +26,7 @@ from app.web.server import PromptDBHandler
 HOST_ONLY_VARS = {
     "PROMPTDB_BIND",
     "PROMPTDB_DATA_HOST",
+    "PROMPTDB_BACKUP_HOST",
     "PROMPTDB_UID",
     "PROMPTDB_GID",
     "PROMPTDB_BACKUP_KEEP",

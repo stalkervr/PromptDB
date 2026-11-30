@@ -24,3 +24,11 @@ htmlcov/
 PROMPT_LIBRARY_SPEC.md
 backend/tests/
 docs/
+data.before-restore*/
+design-presets/
+modal-scr/
+ui-bag/
+img_node/
+*.db
+*.db-wal
+*.db-shm
