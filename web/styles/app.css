@@ -28,6 +28,12 @@
   --control-radius-tall: 18px;
   /* Modal footprint: 25% below the first cut (viewer 1420px, upload 760px).
      Heights are explicit so percentage caps on the media resolve. */
+  /* A dialog repeats the page shell: a strip of the chrome colour with the same
+     radius as the feed panel, and the content sits on a panel of its own inside.
+     The inner radius is the outer one minus the strip, so both curves read as
+     one wall rather than a picture in a frame. */
+  --dialog-frame: 10px;
+  --dialog-inner-radius: calc(var(--panel-radius) - var(--dialog-frame));
   --viewer-width: 1065px;
   --viewer-height: 75vh;
   --viewer-height-dvh: 75dvh;
@@ -783,9 +789,10 @@ body.modal-open .main { overflow: hidden; }
 /* ------------------------------------------------------------------- viewer */
 .viewer {
   width: min(100%, var(--viewer-width));
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 18px;
+  background: var(--rail-bg);
+  border: 0;
+  padding: var(--dialog-frame);
+  border-radius: var(--panel-radius);
   box-shadow: var(--shadow-strong);
   overflow: hidden;
   display: grid;
@@ -798,6 +805,7 @@ body.modal-open .main { overflow: hidden; }
 .viewer-stage {
   position: relative;
   background: color-mix(in srgb, var(--bg) 70%, black 30%);
+  border-radius: var(--dialog-inner-radius) 0 0 var(--dialog-inner-radius);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -858,7 +866,11 @@ body.modal-open .main { overflow: hidden; }
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* The shell used to be one flat surface; with a frame around it each half has
+     to bring its own surface and the corners that close the panel. */
+  background: var(--bg-elevated);
   border-left: 1px solid var(--border);
+  border-radius: 0 var(--dialog-inner-radius) var(--dialog-inner-radius) 0;
 }
 .viewer-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
 .viewer-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1132,7 +1144,12 @@ body.modal-open .main { overflow: hidden; }
     height: var(--dialog-height);
     height: var(--dialog-height-dvh);
   }
-  .viewer-side { border-left: 0; border-top: 1px solid var(--border); }
+  .viewer-side {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 var(--dialog-inner-radius) var(--dialog-inner-radius);
+  }
+  .viewer-stage { border-radius: var(--dialog-inner-radius) var(--dialog-inner-radius) 0 0; }
   .main { padding: 14px 12px 22px; border-radius: 0; }
   .footer { padding: 6px 12px; gap: 12px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }

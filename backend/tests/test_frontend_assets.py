@@ -405,6 +405,35 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
+    def test_the_viewer_is_framed_like_the_page(self) -> None:
+        # The app is a strip of chrome around a rounded content panel. The viewer
+        # used to be one flat surface with a hairline, which made it read as a
+        # different product; now the shell is chrome and each half of the dialog
+        # carries the panel surface and the corners that close it.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--dialog-frame: 10px;", css)
+        self.assertIn("--dialog-inner-radius: calc(var(--panel-radius) - var(--dialog-frame));", css)
+
+        viewer = css[css.index(".viewer {\n") : css.index(".viewer-stage {")]
+        self.assertIn("background: var(--rail-bg);", viewer)
+        self.assertIn("padding: var(--dialog-frame);", viewer)
+        self.assertIn("border-radius: var(--panel-radius);", viewer)
+        # A hairline inside the strip would draw a seam in the middle of the wall.
+        self.assertNotIn("border: 1px solid", viewer)
+
+        stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage-scroll {")]
+        self.assertIn("border-radius: var(--dialog-inner-radius) 0 0 var(--dialog-inner-radius);", stage)
+
+        side = css[css.index(".viewer-side {\n") : css.index(".viewer-head {")]
+        self.assertIn("background: var(--bg-elevated);", side)
+        self.assertIn("border-radius: 0 var(--dialog-inner-radius) var(--dialog-inner-radius) 0;", side)
+
+        # Stacked, the panel is cut across instead of down the middle.
+        self.assertIn(
+            ".viewer-stage { border-radius: var(--dialog-inner-radius) var(--dialog-inner-radius) 0 0; }",
+            css[css.index("@media (max-width: 900px) {") :],
+        )
+
     def test_viewer_media_fits_the_stage_and_only_the_side_scrolls(self) -> None:
         # Auto grid rows let the parameter panel size the only row, so
         # `overflow: hidden` clipped both columns: tall media ran out of the
