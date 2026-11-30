@@ -137,9 +137,21 @@ class ModuleContractTests(unittest.TestCase):
         self.assertNotIn("position: sticky", sidebar)
         self.assertIn("overflow-y: auto", sidebar)
 
-        main = css[css.index(".main {") : css.index(".active-filter {")]
+        main = css[css.index(".main {\n") : css.index(".main-scroll {")]
         self.assertIn("min-height: 0", main)
-        self.assertIn("overflow-y: auto", main)
+        # The panel itself no longer scrolls: the shade layer that gives the frame
+        # its depth has to stay put, and an absolutely positioned child of a scroll
+        # container scrolls away with the content.
+        self.assertNotIn("overflow-y: auto", main)
+        scroller = css[css.index(".main-scroll {") : css.index(".main::after {")]
+        self.assertIn("overflow-y: auto", scroller)
+        self.assertIn("overscroll-behavior: contain", scroller)
+        self.assertIn("body.modal-open .main-scroll { overflow: hidden; }", css)
+
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        shell = html[html.index('<main class="main"') : html.index("</main>")]
+        self.assertIn('<div class="main-scroll">', shell)
+        self.assertIn('id="feed-sentinel"', shell)
 
     def test_statistics_sit_in_a_static_page_footer(self) -> None:
         # The counters used to hang off the bottom of the sidebar, where a feed
@@ -353,34 +365,46 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("color-scheme: var(--rail-scheme);", select)
         self.assertNotIn("color-scheme: dark;", select)
 
-    def test_the_frame_casts_a_shadow_into_the_feed(self) -> None:
-        # The panels carry no seam lines, so the only thing that separates the
-        # frame from the feed is the shadow each panel throws onto it. Every edge
-        # points at the feed and shares one recipe, and both themes have to define
-        # the colour: a shadow the theme does not paint is no depth at all.
+    def test_the_feed_is_shaded_inside_its_own_edges(self) -> None:
+        # The panels carry no seam lines, so something has to separate the frame
+        # from the feed. A shadow on each panel cast onto the panel next to it and
+        # drew a visible edge at every joint; one inset ring on the feed panel does
+        # the same job with no joints, and it sits above the tiles so material
+        # reads as passing under the frame.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
-        for token in ("--chrome-edge: 6px;", "--chrome-blur: 20px;", "--chrome-spread: -6px;"):
-            self.assertIn(token, css)
+        for start, end in (
+            (".sidebar {", ".nav-item span {"),
+            (".topbar {", ".topbar-menu {"),
+            (".footer {", ".footer-stats {"),
+            (".frame {", ".topbar {"),
+        ):
+            block = css[css.index(start) : css.index(end)]
+            self.assertNotIn("box-shadow", block, f"{start} may not shade its neighbours")
 
+        self.assertIn("--shade-blur: 36px;", css)
+        self.assertIn("--shade-spread: 4px;", css)
         light = css[css.index(':root,\n:root[data-theme="light"] {') : css.index(':root[data-theme="dark"] {')]
         dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
         for name, block in (("light", light), ("dark", dark)):
-            self.assertIn("--chrome-shadow: ", block, f"the {name} theme must set the cast colour")
+            self.assertIn("--shade: ", block, f"the {name} theme must set the shade colour")
 
-        edges = (
-            (".sidebar {", ".nav-item span {", "box-shadow: var(--chrome-edge) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
-            (".topbar {", ".topbar-menu {", "box-shadow: 0 var(--chrome-edge) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
-            (".footer {", ".footer-stats {", "box-shadow: 0 calc(-1 * var(--chrome-edge)) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
-            (".frame {", ".topbar {", "box-shadow: calc(-1 * var(--chrome-edge)) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
-        )
-        for start, end, shadow in edges:
-            block = css[css.index(start) : css.index(end)]
-            self.assertIn(shadow, block, f"{start} must shade the feed next to it")
+        overlay = css[css.index(".main::after {") : css.index(".active-filter {")]
+        self.assertIn('content: "";', overlay)
+        self.assertIn("position: absolute;", overlay)
+        self.assertIn("inset: 0;", overlay)
+        self.assertIn("pointer-events: none;", overlay)
+        self.assertIn("box-shadow: inset 0 0 var(--shade-blur) var(--shade-spread) var(--shade);", overlay)
+        # The ring has to outlive a hovered card and follow the rounded panel.
+        self.assertIn("z-index: 3;", overlay)
+        self.assertLess(int(css[css.index(".card:hover {") : css.index("@keyframes card-in")].split("z-index: ")[1].split(";")[0]), 3)
+        self.assertIn("border-radius: var(--panel-radius);", overlay)
 
-        # The drawer already floats over the page, so it keeps its own shadow.
-        mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
+        # A drawer floats over the page, so it keeps a shadow of its own.
+        mobile = css[css.index("@media (max-width: 900px) {") :]
         at = mobile.index(".sidebar {")
         self.assertIn("box-shadow: var(--shadow-strong);", mobile[at : mobile.index("}", at)])
+        # A square panel needs a square ring, or the shade lifts off the corners.
+        self.assertIn(".main::after { border-radius: 0; }", mobile)
 
     @staticmethod
     def _token(block: str, name: str) -> str:

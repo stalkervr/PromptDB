@@ -15,12 +15,12 @@
   /* The feed sits inside that chrome: rail on the left, panel on top, counters
      below and a narrow strip closing the frame on the right. */
   --frame-width: 16px;
-  /* The frame lies on top of the feed instead of being drawn around it, so each
-     panel casts a soft shadow into the feed. One recipe, pointed at the feed:
-     the spread pulls the shadow back so it only starts at the panel edge. */
-  --chrome-edge: 6px;
-  --chrome-blur: 20px;
-  --chrome-spread: -6px;
+  /* The frame lies on top of the feed, but the panels cannot cast that shadow
+     themselves: each one darkened the panel it meets at a joint, which read as a
+     seam. The feed carries a single shade layer along its own edges instead, so
+     one inset ring covers all four sides and rounds with the panel corners. */
+  --shade-blur: 36px;
+  --shade-spread: 4px;
   --panel-radius: 18px;
   --footer-height: 40px;
   --gap: 14px;
@@ -94,7 +94,7 @@
   --rail-brand: #ffffff;
   --rail-brand-fg: #1b1f26;
   --rail-field: #ffffff;
-  --chrome-shadow: rgba(16, 20, 27, 0.16);
+  --shade: rgba(20, 24, 31, 0.16);
   --rail-scheme: light;
   color-scheme: light;
 }
@@ -130,7 +130,7 @@
   --rail-brand: #f7f5ef;
   --rail-brand-fg: #171a1f;
   --rail-field: rgba(255, 255, 255, 0.07);
-  --chrome-shadow: rgba(0, 0, 0, 0.55);
+  --shade: rgba(0, 0, 0, 0.55);
   --rail-scheme: dark;
   color-scheme: dark;
 }
@@ -211,7 +211,6 @@ a:hover { text-decoration: underline; }
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: 40;
-  box-shadow: var(--chrome-edge) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
 }
 
 /* Hidden, not removed: the text is still the accessible name of each tile. */
@@ -272,7 +271,6 @@ a:hover { text-decoration: underline; }
   padding: 6px 18px;
   background: var(--rail-bg);
   z-index: 30;
-  box-shadow: 0 calc(-1 * var(--chrome-edge)) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
 }
 .footer-stats {
   display: flex;
@@ -293,7 +291,6 @@ a:hover { text-decoration: underline; }
   grid-row: 1 / 4;
   background: var(--rail-bg);
   z-index: 30;
-  box-shadow: calc(-1 * var(--chrome-edge)) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
 }
 
 /* ------------------------------------------------------------------- topbar */
@@ -302,7 +299,6 @@ a:hover { text-decoration: underline; }
   position: sticky;
   top: 0;
   z-index: 30;
-  box-shadow: 0 var(--chrome-edge) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -466,15 +462,36 @@ a:hover { text-decoration: underline; }
 /* --------------------------------------------------------------------- main */
 .main {
   grid-area: main;
-  padding: 18px 18px 26px;
+  /* The scroll lives on the box inside the panel. A scroll container cannot host
+     a shade layer of its own (an absolutely positioned child scrolls with the
+     content), and the panels cannot cast one either, so the panel is just the
+     frame for the layer below. */
+  position: relative;
+  display: grid;
   min-width: 0;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   /* Rounded corners against the dark ground are what make the feed read as a
      panel set into the frame rather than a column that ends at a border. */
   background: var(--bg);
   border-radius: var(--panel-radius);
+}
+.main-scroll {
+  min-height: 0;
+  padding: 18px 18px 26px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Depth: the inner ring is painted above the tiles, so material visibly slips
+   under the frame instead of the frame being outlined. One ring covers all four
+   edges, which is why the joints between panels stay clean. */
+.main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: var(--panel-radius);
+  box-shadow: inset 0 0 var(--shade-blur) var(--shade-spread) var(--shade);
 }
 
 .active-filter {
@@ -783,7 +800,7 @@ a:hover { text-decoration: underline; }
 .modal-root.is-open { animation: fade 140ms ease both; }
 .modal-root.is-nested { z-index: 80; }
 body.modal-open { overflow: hidden; }
-body.modal-open .main { overflow: hidden; }
+body.modal-open .main-scroll { overflow: hidden; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* The wall is the container's own background and the content is a card inset
@@ -1209,7 +1226,9 @@ body.modal-open .main { overflow: hidden; }
   /* The chrome gutter between the halves does the separating here too, so the
      stacked panel needs neither a seam nor its own corners. */
   .viewer-side { border: 0; }
-  .main { padding: 14px 12px 22px; border-radius: 0; }
+  .main { border-radius: 0; }
+  .main::after { border-radius: 0; }
+  .main-scroll { padding: 14px 12px 22px; }
   .footer { padding: 6px 12px; gap: 12px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
