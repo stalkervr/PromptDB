@@ -8,20 +8,12 @@
 :root {
   --sidebar-width: 78px;
   --topbar-height: 58px;
-  /* The menu rail is a dark strip in both themes: near-black ground, muted
-     icons and a single ivory tile for whatever view is open. */
-  --rail-bg: #101317;
-  --rail-border: rgba(255, 255, 255, 0.08);
-  --rail-fg: #97a0ad;
-  --rail-fg-active: #f2f4f7;
-  --rail-hover: rgba(255, 255, 255, 0.09);
-  --rail-brand: #f7f5ef;
-  --rail-brand-fg: #171a1f;
+  /* The chrome (menu rail, top panel, counters, right strip) is painted per
+     theme below, so only its shape is declared here. */
   --rail-tile: 46px;
   --rail-radius: 15px;
-  --rail-field: rgba(255, 255, 255, 0.07);
-  /* The feed sits inside the dark chrome: rail on the left, panel on top,
-     counters below and a narrow strip closing the frame on the right. */
+  /* The feed sits inside that chrome: rail on the left, panel on top, counters
+     below and a narrow strip closing the frame on the right. */
   --frame-width: 16px;
   --panel-radius: 18px;
   --footer-height: 40px;
@@ -65,14 +57,23 @@
   --shadow-strong: 0 4px 10px rgba(16, 20, 27, 0.10), 0 16px 34px rgba(16, 20, 27, 0.14);
   --overlay: rgba(17, 20, 26, 0.55);
   --skeleton: linear-gradient(100deg, #e8eaee 25%, #f2f4f7 45%, #e8eaee 65%);
+  /* Light chrome: a grey a step darker than the feed panel, so the inset edge
+     of the panel still reads without any border line. Icons sit on it at
+     5:1, the open view and hover jump to full text strength. */
+  --rail-bg: #e6e9ee;
+  --rail-border: rgba(20, 24, 31, 0.12);
+  --rail-fg: #59626e;
+  --rail-fg-active: #1b1f26;
+  --rail-hover: rgba(27, 31, 38, 0.07);
+  --rail-brand: #ffffff;
+  --rail-brand-fg: #1b1f26;
+  --rail-field: #ffffff;
+  --rail-scheme: light;
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
   --bg: #14161a;
-  /* The frame has no seam lines any more, so in the dark theme it has to be a
-     shade darker than the feed panel for the inset edge to read at all. */
-  --rail-bg: #0b0d10;
   --bg-elevated: #1a1d22;
   --surface: #21252b;
   --surface-muted: #2b3037;
@@ -88,6 +89,17 @@
   --shadow-strong: 0 6px 14px rgba(0, 0, 0, 0.5), 0 22px 46px rgba(0, 0, 0, 0.55);
   --overlay: rgba(8, 9, 11, 0.68);
   --skeleton: linear-gradient(100deg, #23272e 25%, #2c3138 45%, #23272e 65%);
+  /* The frame carries no seam lines, so in the dark theme it has to be a shade
+     darker than the feed panel for the inset edge to read at all. */
+  --rail-bg: #0b0d10;
+  --rail-border: rgba(255, 255, 255, 0.08);
+  --rail-fg: #97a0ad;
+  --rail-fg-active: #f2f4f7;
+  --rail-hover: rgba(255, 255, 255, 0.09);
+  --rail-brand: #f7f5ef;
+  --rail-brand-fg: #171a1f;
+  --rail-field: rgba(255, 255, 255, 0.07);
+  --rail-scheme: dark;
   color-scheme: dark;
 }
 
@@ -240,8 +252,8 @@ a:hover { text-decoration: underline; }
 .footer-stats .stat-tail { margin-left: auto; }
 .footer-stats strong { color: var(--rail-fg-active); font-weight: 600; }
 
-/* The right edge of the frame: it carries no content, it only closes the dark
-   border around the feed so the panel, rail, footer and strip read as one. */
+/* The right edge of the frame: it carries no content, it only closes the border
+   around the feed so the panel, rail, footer and strip read as one. */
 .frame {
   grid-area: frame;
   grid-row: 1 / 4;
@@ -345,9 +357,9 @@ a:hover { text-decoration: underline; }
 }
 .topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
-/* Every control that lives in the dark frame is restyled for it: fields go
-   translucent light, the active sort chip takes the same ivory tile as the open
-   view in the rail. Scoped to the chrome so dialogs and panels keep the theme. */
+/* Every control that lives in the frame is restyled for it: fields take the
+   rail's own field tone, the active sort chip takes the same light tile as the
+   count badges. Scoped to the chrome so dialogs and panels keep the theme. */
 .topbar .search,
 .topbar .segmented { background: var(--rail-field); }
 .topbar .search { border-color: var(--rail-border); }
@@ -362,7 +374,7 @@ a:hover { text-decoration: underline; }
 .topbar .icon-button:hover { background: var(--rail-hover); color: var(--rail-fg-active); }
 .topbar .chip[aria-pressed="true"] { background: var(--rail-brand); color: var(--rail-brand-fg); box-shadow: none; }
 .topbar .select select {
-  color-scheme: dark;
+  color-scheme: var(--rail-scheme);
   color: var(--rail-fg-active);
   background: var(--rail-field);
   border-color: var(--rail-border);

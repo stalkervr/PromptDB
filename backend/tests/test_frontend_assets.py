@@ -183,12 +183,12 @@ class ModuleContractTests(unittest.TestCase):
         foot = html[html.index('id="nav-foot"') : html.index("</aside>")]
         self.assertIn('href="#/settings"', foot)
 
-    def test_the_menu_is_a_dark_icon_rail(self) -> None:
-        # The reference shots show a near-black rail of icon tiles with one
-        # ivory tile for the open view. Labels leave the layout, never the
-        # markup, and a narrow screen swaps the rail for a labelled drawer.
+    def test_the_menu_is_an_icon_rail(self) -> None:
+        # The reference shots show a rail of icon tiles. Its colour is whatever
+        # the theme paints, so the rail itself only ever names the token.
+        # Labels leave the layout, never the markup, and a narrow screen swaps
+        # the rail for a labelled drawer.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
-        self.assertIn("--rail-bg: #101317;", css)
         self.assertIn("--sidebar-width: 78px;", css)
 
         rail = css[css.index(".sidebar {") : css.index(".nav-item span {")]
@@ -221,7 +221,7 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("width: 246px;", mobile)
         self.assertIn("clip-path: none;", mobile)
 
-    def test_the_feed_sits_inside_one_dark_frame(self) -> None:
+    def test_the_feed_sits_inside_one_frame(self) -> None:
         # Rail, top panel and counters share one dark ground, closed on the right
         # by a narrow strip, so the feed reads as a light panel set into a frame.
         html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
@@ -273,6 +273,64 @@ class ModuleContractTests(unittest.TestCase):
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         block = css[css.index(".nav-foot {") : css.index(".nav-foot {") + 120]
         self.assertIn("margin-top: auto;", block)
+
+    def test_the_chrome_is_grey_in_light_and_dark_in_dark(self) -> None:
+        # The menu rail, top panel, footer and right strip share one tone, so
+        # both themes have to define the whole rail palette: light grey over a
+        # lighter feed panel, near black in the dark theme (left untouched).
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        light = css[css.index(':root,\n:root[data-theme="light"] {') : css.index(':root[data-theme="dark"] {')]
+        dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
+
+        tokens = (
+            "--rail-bg",
+            "--rail-border",
+            "--rail-fg",
+            "--rail-fg-active",
+            "--rail-hover",
+            "--rail-brand",
+            "--rail-brand-fg",
+            "--rail-field",
+            "--rail-scheme",
+        )
+        for token in tokens:
+            self.assertIn(f"{token}: ", light, f"{token} must be set by the light theme")
+            self.assertIn(f"{token}: ", dark, f"{token} must be set by the dark theme")
+
+        for colour in ("#e6e9ee", "#59626e", "#1b1f26", "#ffffff"):
+            self.assertIn(colour, light)
+        self.assertIn("--rail-scheme: light;", light)
+        for colour in ("#0b0d10", "#97a0ad", "#f2f4f7", "#f7f5ef"):
+            self.assertIn(colour, dark)
+        self.assertIn("--rail-scheme: dark;", dark)
+
+        # The frame has no border lines, so its edge only reads as a tone step:
+        # in the light theme the chrome stays a clear step below the feed panel.
+        panel = self._luminance(light, "--bg")
+        ground = self._luminance(light, "--rail-bg")
+        self.assertLess(ground, panel, "the light frame must sit below the feed panel")
+        for name in ("--rail-field", "--rail-brand"):
+            value = self._token(light, name)
+            self.assertTrue(value.startswith("#"), f"{name} must be a flat colour in the light theme")
+            self.assertGreater(self._luminance(light, name), ground, f"{name} must read as raised on the frame")
+
+        # A dropdown in the frame has to follow the theme instead of forcing a
+        # dark popup onto a grey panel.
+        select = css[css.index(".topbar .select select {") : css.index(".topbar .button.ghost {")]
+        self.assertIn("color-scheme: var(--rail-scheme);", select)
+        self.assertNotIn("color-scheme: dark;", select)
+
+    @staticmethod
+    def _token(block: str, name: str) -> str:
+        return block[block.index(f"{name}: ") + len(name) + 2 : block.index(";", block.index(f"{name}: "))].strip()
+
+    @classmethod
+    def _luminance(cls, block: str, name: str) -> float:
+        hex_colour = cls._token(block, name)
+        assert hex_colour.startswith("#") and len(hex_colour) == 7, name
+        channels = [int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
     def test_collapsed_upload_fields_stay_reachable(self) -> None:
         # The upload form is taller than the viewport, so a block that opens at
