@@ -478,14 +478,20 @@ class ModuleContractTests(unittest.TestCase):
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         self.assertIn("--dialog-frame: 10px;", css)
         self.assertIn("--dialog-inner-radius: calc(var(--panel-radius) - var(--dialog-frame));", css)
+        # The viewer carries its own inset: the wall, the gutter between the halves
+        # and the gap around the parameter card are one number, so the image and the
+        # card sit equally far from the edge of the dialog.
+        self.assertIn("--viewer-frame: 20px;", css)
+        self.assertIn("--viewer-radius: calc(var(--viewer-frame) + var(--dialog-inner-radius));", css)
 
         viewer = css[css.index(".viewer {\n") : css.index(".viewer-stage {")]
         self.assertIn("background: var(--rail-bg);", viewer)
-        self.assertIn("padding: var(--dialog-frame);", viewer)
-        self.assertIn("border-radius: var(--panel-radius);", viewer)
+        self.assertIn("padding: var(--viewer-frame);", viewer)
+        self.assertIn("border-radius: var(--viewer-radius);", viewer)
         # The halves are separated by a strip of the wall, not by a drawn line.
-        self.assertIn("gap: var(--dialog-frame);", viewer)
+        self.assertIn("gap: var(--viewer-frame);", viewer)
         self.assertNotIn("border: 1px solid", viewer)
+        self.assertNotIn("--dialog-frame", viewer)
 
         stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage-scroll {")]
         self.assertIn("border-radius: var(--dialog-inner-radius);", stage)
@@ -493,13 +499,16 @@ class ModuleContractTests(unittest.TestCase):
         side = css[css.index(".viewer-side {\n") : css.index(".viewer-head {")]
         self.assertIn("background: var(--rail-bg);", side)
         self.assertIn("border-radius: var(--dialog-inner-radius);", side)
-        self.assertIn("padding: 0 var(--dialog-frame) var(--dialog-frame);", side)
+        # A second inset here would push the card further from the edge than the
+        # image, so the half itself stays flush with the shell.
+        self.assertIn("padding: 0;", side)
         self.assertNotIn("border-left", side)
 
         # The parameters are a card inset in that wall, which is what rounds the
         # corners of the block next to the title.
         head = css[css.index(".viewer-head {") : css.index(".viewer-head h2")]
         self.assertNotIn("background:", head)
+        self.assertIn("padding: 12px calc(var(--viewer-frame) + 14px);", head)
         body = css[css.index(".viewer-body {") : css.index(".viewer-section {")]
         self.assertIn("background: var(--bg-elevated);", body)
         self.assertIn("border-radius: var(--dialog-inner-radius);", body)

@@ -34,6 +34,12 @@
      one wall rather than a picture in a frame. */
   --dialog-frame: 10px;
   --dialog-inner-radius: calc(var(--panel-radius) - var(--dialog-frame));
+  /* The viewer is the one dialog where the wall is thick enough to be seen as a
+     frame of its own, so every inset inside it — the wall, the gutter between the
+     halves, the inset of the parameter card — is one number. Its radius is that
+     number plus the inner radius, which keeps both curves concentric. */
+  --viewer-frame: 20px;
+  --viewer-radius: calc(var(--viewer-frame) + var(--dialog-inner-radius));
   --modal-pad: 18px;
   --viewer-width: 1065px;
   --viewer-height: 75vh;
@@ -818,9 +824,9 @@ body.modal-open .main { overflow: hidden; }
   width: min(100%, var(--viewer-width));
   background: var(--rail-bg);
   border: 0;
-  padding: var(--dialog-frame);
-  gap: var(--dialog-frame);
-  border-radius: var(--panel-radius);
+  padding: var(--viewer-frame);
+  gap: var(--viewer-frame);
+  border-radius: var(--viewer-radius);
   box-shadow: var(--shadow-strong);
   overflow: hidden;
   display: grid;
@@ -900,7 +906,9 @@ body.modal-open .main { overflow: hidden; }
   min-height: 0;
   background: var(--rail-bg);
   border-radius: var(--dialog-inner-radius);
-  padding: 0 var(--dialog-frame) var(--dialog-frame);
+  /* Inset by the gutter of the shell, not by an extra margin of its own: a second
+     inset here would make the card sit further from the edge than the image. */
+  padding: 0;
 }
 /* The title is flush with the wall, so its text has to clear the inset that the
    parameter panel carries: frame width + the panel's own padding. */
@@ -908,7 +916,7 @@ body.modal-open .main { overflow: hidden; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px calc(var(--dialog-frame) + 14px);
+  padding: 12px calc(var(--viewer-frame) + 14px);
 }
 .viewer-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .viewer-counter { color: var(--text-muted); font-size: 0.82rem; white-space: nowrap; }
