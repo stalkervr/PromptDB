@@ -759,12 +759,16 @@ body.modal-open { overflow: hidden; }
 body.modal-open .main { overflow: hidden; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
+/* The framed shell, the same wall as the page: an inset band of the chrome
+   colour drawn by a spread shadow, whose inner corner radius (panel radius minus
+   the band) matches the feed panel. The band sits behind every child, so a
+   dialog does not have to grow a wrapper to look like the rest of the app. */
 .modal {
   width: min(100%, 560px);
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: var(--shadow-strong);
+  border: 0;
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);
   display: grid;
   gap: 14px;
   padding: 18px;
@@ -948,9 +952,9 @@ body.modal-open .main { overflow: hidden; }
 .login {
   width: min(100%, 380px);
   background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  box-shadow: var(--shadow-strong);
+  border: 0;
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);
   padding: 22px;
   display: grid;
   gap: 14px;

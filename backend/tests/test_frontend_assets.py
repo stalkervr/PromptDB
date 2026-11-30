@@ -405,6 +405,19 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
+    def test_every_dialog_wears_the_same_wall(self) -> None:
+        # Only the viewer had a frame, so the upload and panel dialogs still read
+        # as a different product. The band is an inset spread shadow: it keeps
+        # the inner corner radius concentric with the feed panel and needs no
+        # wrapper element in any of the seven places a dialog is built.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        band = "box-shadow: var(--shadow-strong), inset 0 0 0 var(--dialog-frame) var(--rail-bg);"
+        for selector in (".modal {\n", ".login {\n"):
+            block = css[css.index(selector) : css.index("}", css.index(selector))]
+            self.assertIn(band, block, f"{selector} must carry the frame band")
+            self.assertIn("border-radius: var(--panel-radius);", block)
+            self.assertIn("border: 0;", block)
+
     def test_the_viewer_is_framed_like_the_page(self) -> None:
         # The app is a strip of chrome around a rounded content panel. The viewer
         # used to be one flat surface with a hairline, which made it read as a
