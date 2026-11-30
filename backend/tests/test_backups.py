@@ -135,6 +135,29 @@ class BackupCopyTests(LibraryTestCase):
         name = self.client.post("/api/backups", {}).json()["archive"]["name"]
         self.assertTrue((target / name).is_file())
 
+    def test_the_settings_form_sends_what_the_inputs_hold(self) -> None:
+        # A browser sends every control as text, including the time input, and it
+        # leaves the folder field empty when the stored one should stay put.
+        response = self.client.put(
+            "/api/backups/settings",
+            {"keep": "3", "auto_enabled": True, "auto_time": "01:30", "dir": ""},
+        )
+        self.assertEqual(response.status, 422, "an empty folder is not a folder")
+
+        response = self.client.put("/api/backups/settings", {"keep": "3", "auto_enabled": True, "auto_time": "01:30"})
+        self.assertEqual(response.status, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["keep"], 3)
+        self.assertEqual(payload["auto_time"], "01:30")
+        self.assertEqual(payload["next_run"], date.today().isoformat())
+
+    def test_the_folder_shown_by_the_panel_is_the_one_the_server_uses(self) -> None:
+        listing = self.client.get("/api/backups").json()
+        self.assertEqual(listing["dir"], str(self.app.config.backup_dir))
+        self.assertTrue(listing["max_keep"] >= backups.DEFAULT_KEEP)
+        self.assertEqual(listing["archives"], [])
+        self.assertEqual(listing["last"]["file"], "")
+
     def test_a_relative_directory_is_taken_relative_to_the_library(self) -> None:
         response = self.client.put("/api/backups/settings", {"dir": "other-copies"})
         self.assertEqual(response.status, 200, response.text)

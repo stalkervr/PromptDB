@@ -2,7 +2,7 @@
 
 import { api } from "./api.js";
 import { EVENTS, emit } from "./bus.js";
-import { clear, debounce, el, formatBytes, icon } from "./dom.js";
+import { clear, debounce, el, formatBytes, formatDate, downloadUrl, icon } from "./dom.js";
 import { openModal } from "./modal.js";
 import { navigate } from "./router.js";
 import { loadSettings, loadTagNames, state } from "./state.js";
@@ -429,7 +429,7 @@ export async function showSettings() {
   const appearanceCard = appearanceControls();
   const serverCard = el("div", { class: "card-block" }, [el("h3", { text: "Server" }), el("div", { class: "kv" }, [el("span", { class: "tile-muted", text: "Loading…" })])]);
 
-  body.append(el("div", { class: "settings-grid" }, [libraryCard, storageCard, appearanceCard, serverCard]));
+  body.append(el("div", { class: "settings-grid" }, [libraryCard, storageCard, appearanceCard, serverCard, backupsCard()]));
 
   try {
     const stats = await api.stats();
@@ -551,8 +551,198 @@ function renderServer(card, settings) {
   card.append(
     el("h3", { text: "Server" }),
     list,
-    el("p", { class: "hint", text: "Back up the data directory (library.db + originals) to protect the library — see docs/BACKUP.md." })
+    el("p", { class: "hint", text: "The Backups card below makes and restores copies from here; scripts/backup.sh does the same from the shell." })
   );
+}
+
+// -------------------------------------------------------------------- backups
+function backupsCard() {
+  const card = el("div", { class: "card-block wide" }, [el("h3", { text: "Backups" }), el("div", { class: "spinner" })]);
+  const stalled = (error) => {
+    clear(card);
+    card.append(el("h3", { text: "Backups" }), el("p", { class: "field-error", text: error.message }));
+  };
+  api.backups().then((info) => renderBackups(card, info)).catch(stalled);
+  return card;
+}
+
+function renderBackups(card, info) {
+  clear(card);
+
+  const dirField = el("input", { type: "text", value: info.dir || "", spellcheck: "false", placeholder: "/var/backups/promptdb" });
+  const keepField = el("input", { type: "number", min: "0", max: String(info.max_keep), value: String(info.keep) });
+  const timeField = el("input", { type: "time", value: info.auto_time || "00:00" });
+  const auto = el("button", { class: "chip", type: "button", "aria-pressed": info.auto_enabled ? "true" : "false" }, [
+    icon("archive", "small"),
+    el("span", { text: "Daily copy" }),
+  ]);
+  auto.addEventListener("click", () => {
+    auto.setAttribute("aria-pressed", auto.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  });
+
+  const errorEl = el("p", { class: "field-error", hidden: true });
+  const save = el("button", { class: "button small", type: "button" }, "Save");
+  const create = el("button", { class: "button primary small", type: "button" }, [icon("archive", "small"), "Create backup now"]);
+  const setBusy = (busy) => {
+    save.disabled = busy;
+    create.disabled = busy;
+  };
+
+  // An empty folder field means "keep the one the server already uses"; sending
+  // "" back would be read as a request to reset it.
+  const folder = () => dirField.value.trim();
+
+  save.addEventListener("click", async () => {
+    setBusy(true);
+    errorEl.hidden = true;
+    try {
+      const body = { keep: keepField.value, auto_enabled: auto.getAttribute("aria-pressed") === "true" };
+      if (folder()) body.dir = folder();
+      if (timeField.value) body.auto_time = timeField.value;
+      renderBackups(card, await api.saveBackupSettings(body));
+      notify.success("Backup settings saved");
+    } catch (error) {
+      errorEl.hidden = false;
+      errorEl.textContent = error.message;
+      setBusy(false);
+    }
+  });
+
+  create.addEventListener("click", async () => {
+    setBusy(true);
+    errorEl.hidden = true;
+    try {
+      const body = {};
+      if (folder()) body.dir = folder();
+      if (keepField.value !== "") body.keep = keepField.value;
+      const result = await api.createBackup(body);
+      const removed = result.pruned || [];
+      notify.success(removed.length ? `${result.archive.name} · removed ${removed.join(", ")}` : `${result.archive.name} saved`);
+      renderBackups(card, result);
+    } catch (error) {
+      errorEl.hidden = false;
+      errorEl.textContent = error.message;
+      setBusy(false);
+    }
+  });
+
+  const when = info.auto_enabled && info.next_run ? `Next automatic copy: ${formatDate(info.next_run)}.` : "";
+  card.append(
+    el("h3", { text: "Backups" }),
+    el("p", { class: "hint", text: "One .tar.gz per copy: the database, every original file and a manifest — see docs/BACKUP.md." }),
+    el("div", { class: "field" }, [
+      el("label", { text: "Backup folder" }),
+      dirField,
+      el("span", { class: "hint", text: "A folder on the server, never inside the data folder. A relative path is taken from the folder above it." }),
+    ]),
+    el("div", { class: "field" }, [
+      el("label", { text: "Copies to keep" }),
+      keepField,
+      el("span", { class: "hint", text: "0 keeps every copy. Older ones are removed as soon as a new one is written." }),
+    ]),
+    el("div", { class: "backup-schedule" }, [
+      el("div", { class: "field" }, [el("label", { text: "Automatic at" }), timeField]),
+      auto,
+    ]),
+    el("p", {
+      class: "hint",
+      text: info.auto_enabled
+        ? `${when} The schedule lives in the library, so the app has to be running at that minute — nothing is installed on the host.`
+        : "Automatic copies are off. The schedule lives in the library, so the app has to be running at that minute — nothing is installed on the host.",
+    }),
+    el("div", { class: "modal-actions" }, [save, create]),
+    errorEl,
+    archiveList(card, info),
+    el("p", {
+      class: "hint",
+      text:
+        info.last && info.last.file
+          ? `Last copy made here: ${info.last.file} · ${info.last.status} · ${formatDate(info.last.run)}`
+          : "No copy has been made from the app yet.",
+    })
+  );
+}
+
+function archiveList(card, info) {
+  const list = el("div", { class: "backup-list" });
+  if (!info.archives.length) {
+    list.append(el("p", { class: "hint", text: info.exists ? "This folder holds no copies yet." : "The folder is created together with the first copy." }));
+    return list;
+  }
+  for (const archive of info.archives) {
+    list.append(
+      el("div", { class: "backup-row" }, [
+        el("div", { class: "backup-id" }, [
+          el("span", { class: "backup-file", text: archive.name, title: archive.name }),
+          el("span", { class: "hint", text: `${formatBytes(archive.bytes)} · ${formatDate(archive.modified_at)}` }),
+        ]),
+        el("div", { class: "backup-actions" }, [
+          el("button", {
+            class: "button ghost small",
+            type: "button",
+            title: "Download this copy",
+            onclick: () => downloadUrl(api.backupDownloadUrl(archive.name)),
+          }, icon("download", "small")),
+          el("button", { class: "button ghost small", type: "button", onclick: () => restoreDialog(archive) }, [icon("left", "small"), "Restore"]),
+          el("button", { class: "button ghost small", type: "button", title: "Delete this copy", onclick: () => removeDialog(card, archive) }, icon("trash", "small")),
+        ]),
+      ])
+    );
+  }
+  return list;
+}
+
+function restoreDialog(archive) {
+  ask({
+    titleId: "backup-restore-title",
+    title: "Restore this copy?",
+    lines: [
+      `${archive.name} (${formatBytes(archive.bytes)}) becomes the live library: its materials, groups and tags replace whatever is there now.`,
+      "The current library is written to the backup folder first, so a restore can be undone the same way.",
+    ],
+    actionLabel: "Replace the library",
+    actionIcon: "left",
+    onConfirm: async () => {
+      const result = await api.restoreBackup(archive.name);
+      notify.success(`Restored ${result.from}`);
+      window.location.reload();
+    },
+  });
+}
+
+function removeDialog(card, archive) {
+  ask({
+    titleId: "backup-remove-title",
+    title: "Delete this copy?",
+    lines: [`${archive.name} (${formatBytes(archive.bytes)}) will be removed from the backup folder.`],
+    actionLabel: "Delete the copy",
+    actionIcon: "trash",
+    onConfirm: async () => {
+      const info = await api.deleteBackup(archive.name);
+      notify.success(`${archive.name} deleted`);
+      renderBackups(card, info);
+    },
+  });
+}
+
+function ask({ titleId, title, lines, actionLabel, actionIcon, onConfirm }) {
+  const action = el("button", { class: "button danger", type: "button" }, [icon(actionIcon, "small"), actionLabel]);
+  const node = el("div", { class: "modal confirm" }, [
+    el("div", { class: "modal-head" }, [el("h2", { id: titleId, text: title })]),
+    el("div", { class: "modal-body" }, lines.map((text) => el("p", { text }))),
+    el("div", { class: "modal-actions" }, [el("button", { class: "button", type: "button", onclick: () => closeThis() }, "Cancel"), action]),
+  ]);
+  const closeThis = openModal(node, { labelledBy: titleId });
+  action.addEventListener("click", async () => {
+    action.disabled = true;
+    try {
+      await onConfirm();
+      closeThis();
+    } catch (error) {
+      action.disabled = false;
+      notify.error(error.message);
+    }
+  });
 }
 
 // --------------------------------------------------------------- scope header

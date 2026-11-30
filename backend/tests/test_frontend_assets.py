@@ -138,6 +138,33 @@ class ModuleContractTests(unittest.TestCase):
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         self.assertNotIn(".badge-prompt", css)
 
+    def test_the_settings_panel_covers_the_backup_lifecycle(self) -> None:
+        # A copy nobody can reach from the browser is a copy nobody makes. The card
+        # has to make one, keep a chosen number, put one back and take one away.
+        source = self.modules()["panels.js"]
+        for call in (
+            "api.backups(",
+            "api.saveBackupSettings(",
+            "api.createBackup(",
+            "api.restoreBackup(",
+            "api.deleteBackup(",
+            "api.backupDownloadUrl(",
+        ):
+            self.assertIn(call, source, f"the settings panel never calls {call}")
+        self.assertIn("docs/BACKUP.md", source, "the backup guide is no longer reachable from the UI")
+
+        # Restoring throws away the live library, so it is never a single click, and
+        # the feed has to be rebuilt from the restored database afterwards.
+        self.assertIn("Restore this copy?", source)
+        self.assertIn("window.location.reload()", source)
+
+        # An empty folder field must not be read as a request to reset the folder.
+        self.assertIn('if (folder()) body.dir = folder();', source)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        for rule in (".backup-list", ".backup-row", ".backup-schedule"):
+            self.assertIn(rule, css, f"{rule} is missing from the stylesheet")
+
     def test_only_the_content_column_scrolls(self) -> None:
         # The shell is a fixed frame: a document-level scrollbar drags the
         # sidebar along with the feed, which is what sticky could not prevent.
@@ -520,7 +547,7 @@ class ModuleContractTests(unittest.TestCase):
             + joined.count('{ class: "login"')
         )
         bodies = joined.count('class: "modal-body"') + joined.count('class: "modal-scroll')
-        self.assertEqual(9, roots)
+        self.assertEqual(10, roots)
         self.assertEqual(roots, bodies)
         # The cover of the group dialog joins the card, not the wall.
         self.assertIn("body.insertBefore(coverSection(), errorEl)", joined)

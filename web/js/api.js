@@ -105,6 +105,14 @@ export const api = {
   settings: () => request("GET", "/api/settings"),
   saveSettings: (values) => request("PUT", "/api/settings", { body: values }),
 
+  // A copy is one .tar.gz of the whole library, so the browser only ever names it.
+  backups: () => request("GET", "/api/backups"),
+  saveBackupSettings: (values) => request("PUT", "/api/backups/settings", { body: values }),
+  createBackup: (values = {}) => request("POST", "/api/backups", { body: values }),
+  restoreBackup: (name) => request("POST", "/api/backups/restore", { body: { name } }),
+  deleteBackup: (name) => request("DELETE", `/api/backups/${encodeURIComponent(name)}`),
+  backupDownloadUrl: (name) => `/api/backups/${encodeURIComponent(name)}/download`,
+
   items: (params) => request("GET", `/api/items?${params}`),
   item: (id) => request("GET", `/api/items/${id}`),
   createItem: (body) => request("POST", "/api/items", { body }),
