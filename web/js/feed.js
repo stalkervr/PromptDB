@@ -308,10 +308,6 @@ function cardNode(entry) {
     const badge = el("span", { class: "badge" }, [icon("video", "small"), el("span", { text: formatDuration(item.duration) || "Video" })]);
     card.append(badge);
   }
-  if (item.has_prompt) {
-    card.append(el("span", { class: "badge badge-prompt", title: "Has a saved prompt" }, [icon("copy", "small")]));
-  }
-
   const actions = el("div", { class: "card-actions" });
   if (item.has_prompt) {
     actions.append(

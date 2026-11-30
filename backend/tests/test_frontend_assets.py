@@ -126,6 +126,18 @@ class ModuleContractTests(unittest.TestCase):
 
         self.assertIn("media-src 'self'", DEFAULT_HEADERS["Content-Security-Policy"])
 
+    def test_a_card_carries_a_single_copy_affordance(self) -> None:
+        # A card is acted on from the top-right action row. A second copy glyph
+        # painted on the media was an overlay, not a button, so it only looked
+        # like something broken.
+        source = self.modules()["feed.js"]
+        self.assertNotIn('class: "badge badge-prompt"', source)
+        self.assertEqual(1, source.count('icon("copy", "small")'))
+        self.assertIn('title: "Copy prompt"', source)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertNotIn(".badge-prompt", css)
+
     def test_only_the_content_column_scrolls(self) -> None:
         # The shell is a fixed frame: a document-level scrollbar drags the
         # sidebar along with the feed, which is what sticky could not prevent.

@@ -583,7 +583,6 @@ a:hover { text-decoration: underline; }
   pointer-events: none;
 }
 .badge .icon { width: 13px; height: 13px; }
-.badge-prompt { top: auto; bottom: 7px; }
 
 .card-actions {
   position: absolute;
