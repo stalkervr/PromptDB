@@ -65,6 +65,10 @@
   --shadow: 0 1px 2px rgba(16, 20, 27, 0.06), 0 6px 16px rgba(16, 20, 27, 0.06);
   --shadow-strong: 0 4px 10px rgba(16, 20, 27, 0.10), 0 16px 34px rgba(16, 20, 27, 0.14);
   --overlay: rgba(17, 20, 26, 0.55);
+  /* What sits behind a dialog. The chrome tint keeps it part of the same wall
+     instead of a neutral black hole; card badges and the stage bar still use
+     --overlay, which is a control surface, not a backdrop. */
+  --scrim: rgba(41, 48, 58, 0.42);
   --skeleton: linear-gradient(100deg, #e8eaee 25%, #f2f4f7 45%, #e8eaee 65%);
   /* Light chrome: a grey a step darker than the feed panel, so the inset edge
      of the panel still reads without any border line. Icons sit on it at
@@ -97,6 +101,7 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 20px rgba(0, 0, 0, 0.35);
   --shadow-strong: 0 6px 14px rgba(0, 0, 0, 0.5), 0 22px 46px rgba(0, 0, 0, 0.55);
   --overlay: rgba(8, 9, 11, 0.68);
+  --scrim: rgba(5, 7, 10, 0.74);
   --skeleton: linear-gradient(100deg, #23272e 25%, #2c3138 45%, #23272e 65%);
   /* The frame carries no seam lines, so in the dark theme it has to be a shade
      darker than the feed panel for the inset edge to read at all. */
@@ -748,7 +753,7 @@ a:hover { text-decoration: underline; }
   display: grid;
   place-items: center;
   padding: 18px;
-  background: var(--overlay);
+  background: var(--scrim);
   overflow: auto;
 }
 /* never center a taller-than-viewport dialog into an unreachable top edge */
@@ -1138,7 +1143,7 @@ body.modal-open .main { overflow: hidden; }
     content: "";
     position: fixed;
     inset: 0;
-    background: var(--overlay);
+    background: var(--scrim);
     z-index: 35;
   }
   .topbar-menu { display: inline-grid; }

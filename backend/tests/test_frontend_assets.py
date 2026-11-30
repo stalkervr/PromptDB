@@ -405,6 +405,24 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
+    def test_the_backdrop_belongs_to_the_chrome(self) -> None:
+        # A neutral black scrim around a framed dialog reads like a screenshot of
+        # another app, so the backdrop carries the chrome tint. It is its own
+        # token because --overlay is also the surface of badges and the stage bar.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        light = css[css.index(':root,\n:root[data-theme="light"] {') : css.index(':root[data-theme="dark"] {')]
+        dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
+        self.assertIn("--scrim: ", light)
+        self.assertIn("--scrim: ", dark)
+
+        at = css.index(".modal-root {")
+        root = css[at : css.index("}", at)]
+        self.assertIn("background: var(--scrim);", root)
+        # The mobile drawer dim is the same backdrop, not a second recipe.
+        at = css.index("body.nav-open::after {")
+        drawer = css[at : css.index("}", at)]
+        self.assertIn("background: var(--scrim);", drawer)
+
     def test_every_dialog_wears_the_same_wall(self) -> None:
         # Only the viewer had a frame, so the upload and panel dialogs still read
         # as a different product. The band is an inset spread shadow: it keeps
