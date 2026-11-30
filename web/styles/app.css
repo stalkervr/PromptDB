@@ -17,6 +17,13 @@
   --control-height: 38px;
   --control-radius: 999px;
   --control-radius-tall: 18px;
+  /* Modal footprint: 25% below the first cut (viewer 1420px, upload 760px).
+     Heights are explicit so percentage caps on the media resolve. */
+  --viewer-width: 1065px;
+  --viewer-height: 75vh;
+  --viewer-height-dvh: 75dvh;
+  --dialog-height: calc((100vh - 36px) * 0.75);
+  --dialog-height-dvh: calc((100dvh - 36px) * 0.75);
   --font: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --column-target: 268px;
@@ -663,15 +670,15 @@ body.modal-open .main { overflow: hidden; }
    whole dialog grows when a collapsed block opens, its new fields land below
    the fold and the toggle looks broken. */
 .modal:has(.modal-scroll) {
-  max-height: calc(100vh - 36px);
-  max-height: calc(100dvh - 36px);
+  max-height: var(--dialog-height);
+  max-height: var(--dialog-height-dvh);
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 .modal:has(.modal-scroll) .modal-scroll { max-height: none; min-height: 0; overscroll-behavior: contain; }
 
 /* ------------------------------------------------------------------- viewer */
 .viewer {
-  width: min(100%, 1420px);
+  width: min(100%, var(--viewer-width));
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 18px;
@@ -680,8 +687,8 @@ body.modal-open .main { overflow: hidden; }
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(340px, 0.95fr);
   grid-template-rows: minmax(0, 1fr);
-  max-height: calc(100vh - 36px);
-  max-height: calc(100dvh - 36px);
+  height: min(var(--viewer-height), calc(100vh - 36px));
+  height: min(var(--viewer-height-dvh), calc(100dvh - 36px));
   animation: pop 160ms ease both;
 }
 .viewer-stage {
@@ -689,19 +696,23 @@ body.modal-open .main { overflow: hidden; }
   background: color-mix(in srgb, var(--bg) 70%, black 30%);
   display: grid;
   place-items: center;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
-/* vh caps let tall media escape the stage box; the second declaration binds
-   media to the stage height for browsers that support it. */
+/* The media box is definite, so the stage owns the fit: portrait material is
+   capped by height, landscape by width, and nothing needs a scrollbar here.
+   Only an explicit zoom scrolls. */
 .viewer-stage img,
 .viewer-stage video {
+  width: auto;
+  height: auto;
   max-width: 100%;
-  max-height: 94vh;
   max-height: 100%;
   display: block;
   object-fit: contain;
 }
+.viewer-stage.is-zoomed { overflow: auto; }
 .viewer-stage.is-zoomed img { max-width: none; max-height: none; cursor: zoom-out; }
 .viewer-stage:not(.is-zoomed) img { cursor: zoom-in; }
 .viewer-stage-bar {
@@ -810,7 +821,7 @@ body.modal-open .main { overflow: hidden; }
 .login form { display: grid; gap: 12px; }
 
 /* --------------------------------------------------------------- upload form */
-.upload-modal { width: min(100%, 760px); }
+.upload-modal { width: min(100%, 570px); }
 .upload-body { display: grid; gap: 14px; }
 .upload-status-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .upload-status { font-size: 0.84rem; color: var(--text-muted); }
@@ -966,11 +977,10 @@ body.modal-open .main { overflow: hidden; }
   .viewer {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-    max-height: calc(100dvh - 36px);
+    height: var(--dialog-height);
+    height: var(--dialog-height-dvh);
   }
   .viewer-side { border-left: 0; border-top: 1px solid var(--border); }
-  .viewer-stage img,
-  .viewer-stage video { max-height: 100%; }
   .main { padding: 14px 12px 56px; }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
 }

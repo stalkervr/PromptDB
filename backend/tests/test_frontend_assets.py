@@ -190,19 +190,25 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn('"aria-expanded"', source)
         self.assertIn("session.advancedNote", source)
 
-    def test_viewer_media_fits_the_dialog_and_params_scroll(self) -> None:
+    def test_viewer_media_fits_the_stage_and_only_the_side_scrolls(self) -> None:
         # Auto grid rows let the parameter panel size the only row, so
-        # `overflow: hidden` clipped the media and left nothing to scroll in.
+        # `overflow: hidden` clipped both columns: tall media ran out of the
+        # dialog and the panel had nothing left to scroll in.
         css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
         viewer = css[css.index(".viewer {\n") : css.index(".viewer-stage {")]
         self.assertIn("grid-template-rows: minmax(0, 1fr)", viewer)
-        self.assertIn("max-height: calc(100dvh - 36px)", viewer)
+        # A definite height is what makes the percentage caps on media resolve.
+        self.assertIn("height: min(var(--viewer-height-dvh), calc(100dvh - 36px));", viewer)
 
         stage = css[css.index(".viewer-stage {") : css.index(".viewer-stage-bar {")]
-        self.assertIn("min-height: 0", stage)
-        self.assertIn("max-height: 100%", stage)
-        self.assertIn("object-fit: contain", stage)
+        media = stage[stage.index(".viewer-stage img") : stage.index(".viewer-stage.is-zoomed {")]
+        self.assertIn("max-width: 100%;", media)
+        self.assertIn("max-height: 100%;", media)
+        self.assertIn("width: auto;", media)
+        self.assertNotIn("max-height: 94vh", stage)
         self.assertNotIn("max-height: 55vh", css)
+        self.assertIn("overflow: hidden;", stage.split(".viewer-stage img")[0])
+        self.assertIn(".viewer-stage.is-zoomed { overflow: auto; }", stage)
 
         side = css[css.index(".viewer-side {") : css.index(".viewer-head {")]
         self.assertIn("min-height: 0", side)
@@ -211,6 +217,14 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("flex: 1", body)
         self.assertIn("min-height: 0", body)
         self.assertIn("overflow: auto", body)
+
+    def test_dialogs_are_a_quarter_smaller_than_the_first_cut(self) -> None:
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn("--viewer-width: 1065px;", css)
+        self.assertIn(".upload-modal { width: min(100%, 570px); }", css)
+        self.assertIn("--dialog-height-dvh: calc((100dvh - 36px) * 0.75);", css)
+        self.assertNotIn("width: min(100%, 1420px);", css)
+        self.assertNotIn("width: min(100%, 760px);", css)
 
     def test_topbar_controls_share_one_height_and_radius(self) -> None:
         # Search, sort, filters and the action buttons sat on different heights
