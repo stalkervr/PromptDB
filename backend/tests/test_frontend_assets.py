@@ -353,6 +353,35 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("color-scheme: var(--rail-scheme);", select)
         self.assertNotIn("color-scheme: dark;", select)
 
+    def test_the_frame_casts_a_shadow_into_the_feed(self) -> None:
+        # The panels carry no seam lines, so the only thing that separates the
+        # frame from the feed is the shadow each panel throws onto it. Every edge
+        # points at the feed and shares one recipe, and both themes have to define
+        # the colour: a shadow the theme does not paint is no depth at all.
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        for token in ("--chrome-edge: 6px;", "--chrome-blur: 20px;", "--chrome-spread: -6px;"):
+            self.assertIn(token, css)
+
+        light = css[css.index(':root,\n:root[data-theme="light"] {') : css.index(':root[data-theme="dark"] {')]
+        dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
+        for name, block in (("light", light), ("dark", dark)):
+            self.assertIn("--chrome-shadow: ", block, f"the {name} theme must set the cast colour")
+
+        edges = (
+            (".sidebar {", ".nav-item span {", "box-shadow: var(--chrome-edge) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
+            (".topbar {", ".topbar-menu {", "box-shadow: 0 var(--chrome-edge) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
+            (".footer {", ".footer-stats {", "box-shadow: 0 calc(-1 * var(--chrome-edge)) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
+            (".frame {", ".topbar {", "box-shadow: calc(-1 * var(--chrome-edge)) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);"),
+        )
+        for start, end, shadow in edges:
+            block = css[css.index(start) : css.index(end)]
+            self.assertIn(shadow, block, f"{start} must shade the feed next to it")
+
+        # The drawer already floats over the page, so it keeps its own shadow.
+        mobile = css[css.index("@media (max-width: 900px) {") : css.index(".viewer {\n    grid-template-columns")]
+        at = mobile.index(".sidebar {")
+        self.assertIn("box-shadow: var(--shadow-strong);", mobile[at : mobile.index("}", at)])
+
     @staticmethod
     def _token(block: str, name: str) -> str:
         return block[block.index(f"{name}: ") + len(name) + 2 : block.index(";", block.index(f"{name}: "))].strip()

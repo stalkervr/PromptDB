@@ -15,6 +15,12 @@
   /* The feed sits inside that chrome: rail on the left, panel on top, counters
      below and a narrow strip closing the frame on the right. */
   --frame-width: 16px;
+  /* The frame lies on top of the feed instead of being drawn around it, so each
+     panel casts a soft shadow into the feed. One recipe, pointed at the feed:
+     the spread pulls the shadow back so it only starts at the panel edge. */
+  --chrome-edge: 6px;
+  --chrome-blur: 20px;
+  --chrome-spread: -6px;
   --panel-radius: 18px;
   --footer-height: 40px;
   --gap: 14px;
@@ -88,6 +94,7 @@
   --rail-brand: #ffffff;
   --rail-brand-fg: #1b1f26;
   --rail-field: #ffffff;
+  --chrome-shadow: rgba(16, 20, 27, 0.16);
   --rail-scheme: light;
   color-scheme: light;
 }
@@ -123,6 +130,7 @@
   --rail-brand: #f7f5ef;
   --rail-brand-fg: #171a1f;
   --rail-field: rgba(255, 255, 255, 0.07);
+  --chrome-shadow: rgba(0, 0, 0, 0.55);
   --rail-scheme: dark;
   color-scheme: dark;
 }
@@ -203,6 +211,7 @@ a:hover { text-decoration: underline; }
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: 40;
+  box-shadow: var(--chrome-edge) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
 }
 
 /* Hidden, not removed: the text is still the accessible name of each tile. */
@@ -263,6 +272,7 @@ a:hover { text-decoration: underline; }
   padding: 6px 18px;
   background: var(--rail-bg);
   z-index: 30;
+  box-shadow: 0 calc(-1 * var(--chrome-edge)) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
 }
 .footer-stats {
   display: flex;
@@ -283,6 +293,7 @@ a:hover { text-decoration: underline; }
   grid-row: 1 / 4;
   background: var(--rail-bg);
   z-index: 30;
+  box-shadow: calc(-1 * var(--chrome-edge)) 0 var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
 }
 
 /* ------------------------------------------------------------------- topbar */
@@ -291,6 +302,7 @@ a:hover { text-decoration: underline; }
   position: sticky;
   top: 0;
   z-index: 30;
+  box-shadow: 0 var(--chrome-edge) var(--chrome-blur) var(--chrome-spread) var(--chrome-shadow);
   display: flex;
   align-items: center;
   gap: 12px;
