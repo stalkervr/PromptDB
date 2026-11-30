@@ -381,8 +381,8 @@ class ModuleContractTests(unittest.TestCase):
             block = css[css.index(start) : css.index(end)]
             self.assertNotIn("box-shadow", block, f"{start} may not shade its neighbours")
 
-        self.assertIn("--shade-blur: 36px;", css)
-        self.assertIn("--shade-spread: 4px;", css)
+        self.assertIn("--shade-blur: 56px;", css)
+        self.assertIn("--shade-spread: 6px;", css)
         light = css[css.index(':root,\n:root[data-theme="light"] {') : css.index(':root[data-theme="dark"] {')]
         dark = css[css.index(':root[data-theme="dark"] {') : css.index("html, body {")]
         for name, block in (("light", light), ("dark", dark)):

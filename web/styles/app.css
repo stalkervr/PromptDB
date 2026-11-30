@@ -19,8 +19,8 @@
      themselves: each one darkened the panel it meets at a joint, which read as a
      seam. The feed carries a single shade layer along its own edges instead, so
      one inset ring covers all four sides and rounds with the panel corners. */
-  --shade-blur: 36px;
-  --shade-spread: 4px;
+  --shade-blur: 56px;
+  --shade-spread: 6px;
   --panel-radius: 18px;
   --footer-height: 40px;
   --gap: 14px;
@@ -94,7 +94,7 @@
   --rail-brand: #ffffff;
   --rail-brand-fg: #1b1f26;
   --rail-field: #ffffff;
-  --shade: rgba(20, 24, 31, 0.16);
+  --shade: rgba(20, 24, 31, 0.26);
   --rail-scheme: light;
   color-scheme: light;
 }
@@ -130,7 +130,7 @@
   --rail-brand: #f7f5ef;
   --rail-brand-fg: #171a1f;
   --rail-field: rgba(255, 255, 255, 0.07);
-  --shade: rgba(0, 0, 0, 0.55);
+  --shade: rgba(0, 0, 0, 0.70);
   --rail-scheme: dark;
   color-scheme: dark;
 }
