@@ -31,10 +31,10 @@ data.before-restore.*/
 .DS_Store
 *.swp
 
-# Local git dir used by the sandboxed dev environment (see README "Sandbox note")
+# A second git dir sandboxed tooling sometimes writes; never part of the project
 .git-alt/
 
-# Design references and screenshots kept on the author's disk, not in the library
+# Scratch material: design references, screenshots, a sample ComfyUI node
 design-presets/
 panel-bag/
 modal-scr/
