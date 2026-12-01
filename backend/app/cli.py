@@ -6,11 +6,13 @@ import argparse
 import getpass
 import json
 import logging
+import os
 import signal
 import sys
+from dataclasses import replace
 
 from .app import Application
-from .auth import hash_password
+from .auth import hash_password, resolve_password_hash
 from .config import Config
 from .db import Database
 
@@ -79,11 +81,23 @@ def serve(config: Config) -> int:
     from . import backups
     from .web.server import PromptDBServer
 
+    log = logging.getLogger("promptdb")
+    if not writable(config, log):
+        return 1
+    config = replace(
+        config,
+        password_hash=resolve_password_hash(
+            enabled=config.auth_enabled,
+            data_dir=config.data_dir,
+            username=config.username,
+            password=config.password,
+            password_hash=config.password_hash,
+        ),
+    )
     app = Application(config)
     server = PromptDBServer(config.host, config.port, app)
     watchdog = backups.Watchdog(app)
     watchdog.start()
-    log = logging.getLogger("promptdb")
     log.info("PromptDB %s listening on http://%s:%s", config.version, config.host, config.port)
     log.info("data dir: %s | auth: %s", config.data_dir, "on" if config.auth_enabled else "off")
     if backups.auto_enabled(app):
@@ -110,6 +124,23 @@ def serve(config: Config) -> int:
         app.db.close()
     log.info("stopped")
     return 0
+
+
+def writable(config: Config, log: logging.Logger) -> bool:
+    """Say what is wrong before SQLite answers with ``unable to open database file``.
+
+    The usual cause is a data directory Docker created as root, or a container running as a
+    uid that does not own it — both are fixed with one variable, so the message says so.
+    """
+    if os.access(config.data_dir, os.W_OK):
+        return True
+    log.error("the data directory %s is not writable by uid %s", config.data_dir, os.getuid())
+    log.error(
+        "fix it with `make perms`, or run the container as its owner: PROMPTDB_UID=%s PROMPTDB_GID=%s",
+        os.getuid(),
+        os.getgid(),
+    )
+    return False
 
 
 def install_signal_handlers(log: logging.Logger) -> None:

@@ -148,6 +148,18 @@ class StopTests(unittest.TestCase):
                 with self.assertRaises(KeyboardInterrupt):
                     os.kill(os.getpid(), signum)
 
+    def test_a_data_directory_the_process_cannot_write_stops_with_a_hint(self) -> None:
+        # SQLite answers such a directory with "unable to open database file", which says
+        # nothing about ownership; the answer has to name the variable to fix.
+        if os.geteuid() == 0:
+            self.skipTest("root ignores the read-only directory")
+        os.chmod(self.config.data_dir, 0o500)
+        self.addCleanup(os.chmod, self.config.data_dir, 0o700)
+        with self.assertLogs("promptdb", level="ERROR") as logs:
+            self.assertEqual(cli.serve(self.config), 1)
+        self.assertTrue(any("not writable" in line for line in logs.output), logs.output)
+        self.assertTrue(any("PROMPTDB_UID" in line for line in logs.output), logs.output)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

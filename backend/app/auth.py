@@ -9,6 +9,7 @@ import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from .errors import Unauthorized
 from .db import now_iso
@@ -25,6 +26,10 @@ DATE_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
 
 SESSION_COOKIE = "promptdb_session"
 SESSION_MAX_AGE = 30 * 24 * 3600
+
+# Written into the data directory the first time the server has to invent a password.
+PASSWORD_FILE = "admin-password.txt"
+GENERATED_TOKEN_BYTES = 12
 
 
 def hash_password(password: str, *, n: int = SCRYPT_N, r: int = SCRYPT_R, p: int = SCRYPT_P) -> str:
@@ -52,18 +57,71 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
+def resolve_password_hash(
+    *, enabled: bool, data_dir: Path, username: str, password: str, password_hash: str
+) -> str:
+    """Pick the credentials the server starts with, inventing them on the first run.
+
+    Priority: an explicit ``PROMPTDB_PASSWORD_HASH``, then a plain ``PROMPTDB_PASSWORD``,
+    then the password stored on an earlier start, and only then a freshly generated one.
+    A generated password is kept in ``<data>/admin-password.txt`` (0600) rather than being
+    random per start: an operator who misses the log line would otherwise be locked out of
+    their own library by every ``docker compose up``.
+    """
+    if not enabled or password_hash:
+        return password_hash
+    if password:
+        log.info("using the password from PROMPTDB_PASSWORD for user %r", username)
+        return hash_password(password)
+
+    path = data_dir / PASSWORD_FILE
+    stored = _read_password_file(path)
+    if stored:
+        log.info("password for user %r is the one stored in %s", username, path)
+        return hash_password(stored)
+
+    generated = secrets.token_urlsafe(GENERATED_TOKEN_BYTES)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_private(path, generated)
+    except OSError as exc:
+        log.warning("cannot write %s (%s): this password only exists in the log", path, exc)
+    log.warning("no password configured — generated one for user %r: %s", username, generated)
+    log.warning("login again any time with the password in %s", path)
+    return hash_password(generated)
+
+
+def _read_password_file(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _write_private(path: Path, value: str) -> None:
+    # Private from the moment it is created (create-then-chmod would leave it readable to
+    # everyone on the machine for the length of a write), and renamed over the target so an
+    # empty leftover from an interrupted start does not make the write fail.
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.unlink(missing_ok=True)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(value + "\n")
+    os.replace(temporary, path)
+
+
 class Authenticator:
     def __init__(self, *, enabled: bool, username: str, password_hash: str):
         self.enabled = enabled
         self.username = username
         self.password_hash = password_hash
         if enabled and not password_hash:
-            generated = secrets.token_urlsafe(18)
+            generated = secrets.token_urlsafe(GENERATED_TOKEN_BYTES)
             self.password_hash = hash_password(generated)
             log.warning(
-                "PROMPTDB_PASSWORD_HASH is not set; generated one-time password for user %r: %s",
-                username,
+                "no password was handed to the server: generated %r for user %r, valid for this run only",
                 generated,
+                username,
             )
 
     def authenticate(self, credentials: tuple[str, str] | None, realm: str) -> None:

@@ -81,6 +81,9 @@ class Config:
     log_level: str
     version: str = field(default="", repr=False)
     cookie_secure: bool = False
+    # Plain password from the environment, hashed at start. A convenience for people who
+    # do not want to keep a scrypt hash around; PROMPTDB_PASSWORD_HASH still wins.
+    password: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -111,6 +114,7 @@ class Config:
             password_hash=_env("PROMPTDB_PASSWORD_HASH", "") or "",
             auth_realm=_env("PROMPTDB_AUTH_REALM", "PromptDB"),
             cookie_secure=_env_bool("PROMPTDB_COOKIE_SECURE", False),
+            password=_env("PROMPTDB_PASSWORD", "") or "",
             ffmpeg_path=_env("PROMPTDB_FFMPEG_PATH", "ffmpeg"),
             ffprobe_path=_env("PROMPTDB_FFPROBE_PATH", "ffprobe"),
             log_level=_env("PROMPTDB_LOG_LEVEL", "info").lower(),

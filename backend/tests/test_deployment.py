@@ -208,6 +208,22 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("PROMPTDB_BACKUP_DIR: /backups", compose)
         self.assertIn("${PROMPTDB_BACKUP_HOST:-./backups}:/backups", compose)
 
+    def test_a_fresh_clone_needs_no_configuration(self) -> None:
+        # The first start used to mean: copy .env, edit the uid/gid so the container can
+        # write ./data, hash a password by hand. Two commands have to be enough, so the
+        # pieces that made it work are pinned here.
+        example = (ROOT / ".env.example").read_text(encoding="utf-8")
+        active = [line for line in example.splitlines() if line.strip() and not line.startswith("#")]
+        self.assertEqual(active, [], ".env.example is a list of options, not a form to fill in")
+
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("$(shell id -u)", make, "make must run the container as the caller, not as 10001")
+        self.assertIn("up: dirs", make, "the folders must exist before Docker creates them as root")
+        self.assertIn("$(or $(TZ)", make, "the instance should use the host's timezone, not UTC")
+
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("${PROMPTDB_UID:-1000}", compose, "a bare docker compose up must be able to write ./data")
+
     def test_requirements_match_the_only_runtime_dependency(self) -> None:
         text = (ROOT / "backend/requirements.txt").read_text(encoding="utf-8")
         packages = [line.split("#")[0].strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
