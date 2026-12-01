@@ -21,15 +21,13 @@ else
 	BACKUP_DIR ?= $(PROMPTDB_BACKUP_HOST)
 endif
 
-# The uid/gid the container runs as, the same pair docker-compose.yml publishes.
-CONTAINER_USER = $(if $(strip $(PROMPTDB_UID)),$(PROMPTDB_UID),10001):$(if $(strip $(PROMPTDB_GID)),$(PROMPTDB_GID),10001)
-
-# The container used to start as uid 10001, which cannot write a ./data owned by the
-# person who ran make — every first start ended in editing .env or running make perms.
-# Passing the caller's own uid/gid makes the bind mounts writable before Docker is even
-# involved; docker-compose.yml falls back to 1000:1000 for a bare `docker compose up`.
+# The uid/gid the container runs as, the same pair docker-compose.yml publishes. A person
+# calling make is the owner of the folders it creates, so their own ids are the default;
+# a bare `docker compose up` falls back to 1000:1000, and the perms service in the stack
+# chowns the mounts to whichever of the two it is.
 PROMPTDB_UID := $(or $(PROMPTDB_UID),$(shell id -u))
 PROMPTDB_GID := $(or $(PROMPTDB_GID),$(shell id -g))
+CONTAINER_USER = $(PROMPTDB_UID):$(PROMPTDB_GID)
 
 # Dates in the interface and the hour of the daily copy are read in this zone, so take
 # the host's own rather than UTC.
@@ -64,7 +62,7 @@ help:
 	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
 	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
 	@echo "  make password    write a new login password into the library (forgotten one)"
-	@echo "  make perms       chown $(DATA_DIR) and $(BACKUP_DIR) to $(CONTAINER_USER)"
+	@echo "  make perms       chown $(DATA_DIR) and $(BACKUP_DIR) to $(CONTAINER_USER) (the stack does this itself)"
 
 # The same folders the container mounts, so a host run opens the same library. Never
 # run both at once against one data directory.
@@ -139,6 +137,9 @@ restore-check:
 	cd backend && PROMPTDB_DATA_DIR=$$dir $(PY) -m app stats; \
 	echo "checked into $$dir — delete it when done"
 
+# The stack repairs the ownership on its own, so this is for the cases outside it: a
+# folder that belongs to somebody else on purpose, or a data disk where walking the whole
+# library from the container would be slower than doing it here once.
 perms:
 	mkdir -p $(DATA_DIR) $(BACKUP_DIR)
 	chown -R $(CONTAINER_USER) $(DATA_DIR) $(BACKUP_DIR)

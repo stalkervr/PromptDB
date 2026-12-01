@@ -25,17 +25,29 @@ RUN set -eux; \
 # preview frame, but metadata is still read from the container itself.
 # /backups holds the copies the app writes from Settings → Backups; it must be a
 # separate directory because the app refuses to keep archives inside /data.
+#
+# The account is 1000 rather than a private uid on purpose: that is the owner of the
+# ./data folder a person created next to docker-compose.yml, so the uid the stack runs as
+# and the uid those folders already belong to are the same number, and a fresh clone needs
+# no permission work. A base image that has other plans for 1000 is respected rather than
+# fought over — the number is what matters, not the name.
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends ffmpeg; \
     rm -rf /var/lib/apt/lists/*; \
-    groupadd --system --gid 10001 promptdb; \
-    useradd --system --uid 10001 --gid promptdb --home-dir /data --shell /usr/sbin/nologin promptdb; \
+    getent group 1000 >/dev/null || groupadd --gid 1000 promptdb; \
+    getent passwd 1000 >/dev/null || useradd --uid 1000 --gid 1000 --home-dir /data --shell /usr/sbin/nologin promptdb; \
     mkdir -p /data /backups; \
     chown -R promptdb:promptdb /data /backups
 
 COPY backend/ /app/backend/
 COPY web/ /app/web/
+# docker compose runs this as root in a container that exists only for the chown, before
+# the library starts: a bind mount brings the owner it has on the host, and the
+# application container is not root. See the perms service in docker-compose.yml. The
+# chmod is a separate step so the build does not depend on a BuildKit-only COPY flag.
+COPY docker/perms.sh /app/docker/perms.sh
+RUN chmod 0755 /app/docker/perms.sh
 
 # Paths are resolved relative to the package, so no variable is required here.
 WORKDIR /app/backend
@@ -44,6 +56,8 @@ ENV PROMPTDB_HOST=0.0.0.0 \
     PROMPTDB_PORT=8765 \
     PROMPTDB_DATA_DIR=/data \
     PROMPTDB_BACKUP_DIR=/backups \
+    PROMPTDB_UID=1000 \
+    PROMPTDB_GID=1000 \
     PROMPTDB_LOG_LEVEL=info
 
 # The entry point has to be importable from the working directory; catching that

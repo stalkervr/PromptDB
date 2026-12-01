@@ -1,6 +1,32 @@
 name: promptdb
 
 services:
+  # Why this service exists: a bind mount keeps the owner it has on the host, so ./data
+  # and ./backups belong to whoever created them — their own uid, or root when compose
+  # invents a missing folder. The application container below is deliberately not root and
+  # cannot fix that, which used to end a fresh start in "Permission denied: /data/originals".
+  # This container runs as root for the one chown in docker/perms.sh and exits, so
+  # `docker compose build` + `docker compose up` is enough on any host. It shows up in
+  # `docker compose ps` as an exited service; PROMPTDB_CHOWN=false skips the chown.
+  perms:
+    build:
+      context: .
+    image: promptdb:1.0.0
+    entrypoint: ["/app/docker/perms.sh"]
+    user: root
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PROMPTDB_DATA_DIR: /data
+      PROMPTDB_BACKUP_DIR: /backups
+      PROMPTDB_UID: ${PROMPTDB_UID:-1000}
+      PROMPTDB_GID: ${PROMPTDB_GID:-1000}
+      PROMPTDB_CHOWN: ${PROMPTDB_CHOWN:-true}
+    volumes:
+      - ${PROMPTDB_DATA_HOST:-./data}:/data
+      - ${PROMPTDB_BACKUP_HOST:-./backups}:/backups
+
   promptdb:
     build:
       context: .
@@ -8,6 +34,10 @@ services:
     container_name: promptdb
     restart: unless-stopped
     init: true
+    depends_on:
+      # The folders must belong to this container's uid before SQLite is opened.
+      perms:
+        condition: service_completed_successfully
     security_opt:
       - no-new-privileges:true
     ports:
@@ -49,9 +79,10 @@ services:
       - ${PROMPTDB_BACKUP_HOST:-./backups}:/backups
       # To keep the library on a different disk, mount it over the defaults:
       # - /mnt/media/promptdb/originals:/data/originals
-    # 1000:1000 is the uid of a normal single-user Linux account, so a bare
-    # `docker compose up` can write the bind mounts it owns. `make` passes the caller's
-    # own id -u / id -g, which also covers the unusual ones.
+    # 1000:1000 is the uid of a normal single-user Linux account and the account baked into
+    # the image, so a bare `docker compose up` writes the bind mounts it owns; the service
+    # above makes sure they really are its own. `make` passes the caller's id -u / id -g,
+    # which also covers the unusual ones.
     user: "${PROMPTDB_UID:-1000}:${PROMPTDB_GID:-1000}"
     healthcheck:
       test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PROMPTDB_PORT','8765')+'/api/health', timeout=4)"]

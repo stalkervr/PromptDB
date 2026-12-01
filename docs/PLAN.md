@@ -110,6 +110,13 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 9 | Тесты | 149 тестов: unit + end-to-end через реальный обработчик | `test: unit and end-to-end coverage of core flows` | ✅ |
 | 10 | Деплой | multi-stage Dockerfile, compose с healthcheck и non-root, `.env.example`, `Makefile`, `scripts/backup.sh`, `scripts/restore.sh`, `scripts/seed_demo.py` | `build: docker compose deployment and backup scripts` | ✅ |
 | 11 | Документация | README (быстрый старт, конфигурация, безопасность) + `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/BACKUP.md` | `docs: installation, configuration, backup and restore guides` | ✅ |
+| 12 | Дизайн оболочки | одна тональность панели меню, боковой и подвала, лента в рамке с внутренней тенью, одинаковые радиусы и высоты элементов, модалки в той же рамке, плитка ленты мельче | `style(settings): four compact cards in one row…`, `fix(web): …` | ✅ |
+| 13 | Рабочий процесс из файла | кнопка «скачать / скопировать workflow»: граф ComfyUI читается из PNG и из контейнера видео (MP4/MOV без `ffprobe`) | `feat(workflow): hand back the ComfyUI graph stored inside the original` | ✅ |
+| 14 | Параметры генерации | подсказки по возрастанию доверия: A1111 → граф ComfyUI → блок кастомной ноды; в модалке запуск отдельно, остальное в сворачиваемых списках | `feat(metadata): read generation parameters out of the graph itself` | ✅ |
+| 15 | Копии из приложения | копия кнопкой, хранение последних N, суточное расписание, восстановление, очистка библиотеки целиком или по группам | `feat(backup): …`, `feat(library): clear the whole library or chosen groups from Settings` | ✅ |
+| 16 | Группы на главной | видимость групп настраивается в Настройках, материалы без группы — в плитке «No group» | `feat(home): let Settings decide which groups reach the home page` | ✅ |
+| 17 | Окно первоначальной настройки | аккаунт и настройки инстанса в `users` / `app_config`, первое окно в браузере, перенос библиотеки на другой диск, `reset-password` вместо генерируемого пароля | `feat(setup): …`, `fix(auth): keep the password a restart used to throw away` | ✅ |
+| 18 | Деплой без настройки | `start.py` в корне и чистая остановка по Ctrl+C, `docker compose build` → `docker compose up` без `.env`, healthcheck проходит до ответа окна | `feat(deploy): two commands from a clone to a running library` | ✅ |
 
 Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
 шаблонах не генерируются атрибуты `style=""`, динамические размеры задаются
@@ -186,5 +193,22 @@ Docker-сборка проверяется пользователем
 | Конфигурация в `.env` | `.env.example` → `app/config.py` | `test_config.py`, контракт переменных в `test_deployment.py` |
 | Данные сохраняются после перезапуска контейнера | bind-mount `PROMPTDB_DATA_HOST:/data` | контракт compose + `test_deployment.py` |
 
-Итог: 11 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
--s tests -t .` — 177 тестов, все зелёные.
+Итог: 18 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
+-s tests -t .` — 389 тестов, все зелёные.
+
+Этапы 12–18 появились уже после спецификации: их просил заказчик по ходу работы, и
+каждый закрыт тестами — `test_setup_window.py`, `test_setup_location.py` и
+`test_accounts.py` держат окно первоначальной настройки (409 до ответа, перенос
+библиотеки, приоритет сохранённого аккаунта над переменными окружения),
+`test_viewer_actions.py` — граф и его сворачивание, `test_backups.py` и
+`test_library_clear.py` — копии и очистку, `test_home_groups.py` и `test_ungrouped.py`
+— видимость групп.
+
+Отдельная история — права на смонтированные каталоги. `docker compose up` на свежем
+клонировании падал на `PermissionError: [Errno 13] … '/data/originals'`: bind-mount
+приносит владельца хоста, а контейнер приложения работает без root, поэтому и починить
+это сам не мог. Теперь `ensure_dirs()` не роняет старт, а CLI проверяет запись до
+SQLite и для всех команд (`cli.writable()`), и в стек добавлен сервис `perms`
+(`docker/perms.sh`), который под root один раз отдаёт `/data` и `/backups` тому uid/gid,
+под которым работает библиотека. Держат это `test_config.py`, `test_startup.py` и
+контракт compose в `test_deployment.py`.

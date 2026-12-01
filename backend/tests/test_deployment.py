@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -223,6 +224,30 @@ class ComposeContractTests(unittest.TestCase):
 
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("${PROMPTDB_UID:-1000}", compose, "a bare docker compose up must be able to write ./data")
+
+    def test_the_bind_mounts_are_owned_by_the_uid_the_app_runs_as(self) -> None:
+        # A fresh clone used to end in "Permission denied: /data/originals": a bind mount
+        # brings the owner it has on the host, and the application container is not root, so
+        # the first start needed a hand-edited .env. The image carries docker/perms.sh, and
+        # compose runs it as root for the one chown before the library opens SQLite.
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("perms:", compose)
+        self.assertIn("/app/docker/perms.sh", compose)
+        self.assertIn("user: root", compose)
+        self.assertIn("condition: service_completed_successfully", compose)
+
+        script = ROOT / "docker/perms.sh"
+        self.assertTrue(script.is_file(), "the image needs the script the perms service runs")
+        self.assertTrue(os.access(script, os.X_OK), "docker/perms.sh is not executable")
+        text = script.read_text(encoding="utf-8")
+        self.assertIn("chown -R", text)
+        self.assertIn("PROMPTDB_CHOWN", text, "the chown has to be switchable off")
+        self.assertIn("PROMPTDB_UID", text, "the target uid comes from the stack, not from the script")
+
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY docker/perms.sh", dockerfile)
+        self.assertIn("chmod 0755 /app/docker/perms.sh", dockerfile)
+        self.assertIn("PROMPTDB_UID=1000", dockerfile, "the image account must be the uid compose defaults to")
 
     def test_requirements_match_the_only_runtime_dependency(self) -> None:
         text = (ROOT / "backend/requirements.txt").read_text(encoding="utf-8")

@@ -49,11 +49,13 @@ docker compose up -d    # старт в фоне (без -d — журнал н�
 порт `8765` на `127.0.0.1`, данные в `./data`, копии в `./backups`, контейнер под
 uid/gid `1000:1000`, часовой пояс `UTC`.
 
-Каталоги лучше создать самому: отсутствующие на момент `up` папки compose создаёт от
-root, и контейнер под uid 1000 не сможет в них писать (приложение так и напишет в
-журнале). Уже созданную от root папку достаточно разово отдать себе —
-`sudo chown -R 1000:1000 data backups`, а свой uid/gid задать в `.env`
-(`PROMPTDB_UID=$(id -u)`, `PROMPTDB_GID=$(id -g)`).
+Каталоги можно создать самому, а можно не создавать вовсе: отсутствующие на момент `up`
+папки compose делает от root, а bind-mount в любом случае приносит владельца хоста, —
+поэтому перед стартом библиотеки сервис `perms` отдаёт `./data` и `./backups` тому
+uid/gid, под которым работает приложение. Это одна `chown -R`, и только когда владелец
+действительно другой; в `docker compose ps` сервис виден как завершившийся — так и
+должно быть. Права не трогать: `PROMPTDB_CHOWN=false`. Свой uid/gid — `PROMPTDB_UID`
+и `PROMPTDB_GID` в `.env` (или `make`, который подставляет свои).
 
 Те же два шага короче через `make`: `make up` создаёт каталоги от своего пользователя,
 подставляет свой uid/gid и часовой пояс хоста, `make build`, `make ps`, `make logs` —
@@ -153,7 +155,7 @@ pip install -r backend/requirements.txt
 | `PROMPTDB_LOG_LEVEL` | `info` | `debug` / `info` / `warning` / `error` |
 
 `PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_BACKUP_HOST`, `PROMPTDB_UID`,
-`PROMPTDB_GID` относятся к compose, а `PROMPTDB_BACKUP_KEEP` — к
+`PROMPTDB_GID`, `PROMPTDB_CHOWN` относятся к compose, а `PROMPTDB_BACKUP_KEEP` — к
 `scripts/backup.sh`. `PROMPTDB_BACKUP_DIR`
 читает и приложение: это каталог по умолчанию, сохранённая в Настройках папка важнее.
 
