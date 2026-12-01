@@ -35,7 +35,16 @@ MANIFEST = "manifest.json"
 DATABASE_NAME = "library.db"
 
 #: counted in the manifest so an archive can be recognised and compared
-COUNTED_TABLES = ("media_items", "groups", "tags", "media_groups", "media_tags", "app_settings")
+COUNTED_TABLES = (
+    "media_items",
+    "groups",
+    "tags",
+    "media_groups",
+    "media_tags",
+    "app_settings",
+    "app_config",
+    "users",
+)
 
 #: never part of a copy: partial uploads, and the live WAL pair
 SKIP_NAMES = {"uploads", "library.db-wal", "library.db-shm", "library.db"}
@@ -386,6 +395,9 @@ def restore(app, name: str) -> dict:
         _promote(staging, app.config.data_dir)
         app.db.reopen()
         app.db.migrate()
+        # A copy made before the first-run window existed has no user row: after
+        # putting it back, the instance owes that window an answer again.
+        app.refresh_setup_state()
         log.info("library restored from %s, previous state kept in %s", archive.name, kept.name)
         return {"from": archive.name, "counts": counts, "manifest": manifest, "kept": kept.name, "safety": safety.name}
     finally:

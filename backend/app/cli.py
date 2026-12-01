@@ -1,4 +1,4 @@
-"""Command line interface: serve, migrate, hash-password, stats, previews."""
+"""Command line interface: serve, migrate, stats, previews, reset-password."""
 
 from __future__ import annotations
 
@@ -9,10 +9,8 @@ import logging
 import os
 import signal
 import sys
-from dataclasses import replace
-
+from . import setup
 from .app import Application
-from .auth import hash_password, resolve_password_hash
 from .config import Config
 from .db import Database
 
@@ -29,8 +27,9 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("serve", help="run the HTTP server")
     subparsers.add_parser("migrate", help="apply database migrations")
     subparsers.add_parser("stats", help="print library counters")
-    hash_cmd = subparsers.add_parser("hash-password", help="print a scrypt hash for PROMPTDB_PASSWORD_HASH")
-    hash_cmd.add_argument("--password", help="password to hash (prompted when omitted)")
+    reset_cmd = subparsers.add_parser("reset-password", help="set a new login password for the instance")
+    reset_cmd.add_argument("--username", help="name to store with it (the current one when omitted)")
+    reset_cmd.add_argument("--password", help="new password (prompted when omitted)")
     derive_cmd = subparsers.add_parser("previews", help="rebuild missing thumbnails and video preview frames")
     derive_cmd.add_argument("--force", action="store_true", help="rebuild derived files that already exist")
     return parser
@@ -38,7 +37,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str]) -> int:
     args = build_parser().parse_args(argv)
-    config = Config.from_env()
+    # The environment only points at a library; setup_config() follows the record of a
+    # folder the first-run window picked, so every command opens the same one.
+    config = setup.startup_config()
     setup_logging(config.log_level)
 
     if args.command == "serve":
@@ -70,9 +71,17 @@ def main(argv: list[str]) -> int:
         finally:
             app.db.close()
         return 0
-    if args.command == "hash-password":
-        password = args.password or getpass.getpass("password: ")
-        print(hash_password(password))
+    if args.command == "reset-password":
+        # The browser window is the normal way in; this is the way back when the
+        # password is forgotten, or for an instance nobody has opened yet.
+        app = Application(config)
+        try:
+            username = args.username or app.accounts.username() or config.username
+            password = args.password or getpass.getpass("new password: ")
+            app.accounts.store(username, password=password)
+            print(f"login is now {username!r}; sign out elsewhere to use it")
+        finally:
+            app.db.close()
         return 0
     return 2
 
@@ -84,22 +93,17 @@ def serve(config: Config) -> int:
     log = logging.getLogger("promptdb")
     if not writable(config, log):
         return 1
-    config = replace(
-        config,
-        password_hash=resolve_password_hash(
-            enabled=config.auth_enabled,
-            data_dir=config.data_dir,
-            username=config.username,
-            password=config.password,
-            password_hash=config.password_hash,
-        ),
-    )
     app = Application(config)
-    server = PromptDBServer(config.host, config.port, app)
+    host, port = setup.listen(app)
+    server = PromptDBServer(host, port, app)
+
+    if app.setup_required:
+        log.info("this instance has not been configured yet — open http://%s:%s to set it up", host, port)
+
     watchdog = backups.Watchdog(app)
     watchdog.start()
-    log.info("PromptDB %s listening on http://%s:%s", config.version, config.host, config.port)
-    log.info("data dir: %s | auth: %s", config.data_dir, "on" if config.auth_enabled else "off")
+    log.info("PromptDB %s listening on http://%s:%s", config.version, host, port)
+    log.info("data dir: %s | auth: %s", config.data_dir, "on" if app.auth.enabled else "off")
     if backups.auto_enabled(app):
         log.info("daily backup: %s to %s, keeping %s", backups.app_time(app), backups.directory(app), backups.keep(app))
     else:

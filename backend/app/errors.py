@@ -53,6 +53,13 @@ class Conflict(AppError):
     code = "conflict"
 
 
+class SetupRequired(AppError):
+    """Every route but the setup window, while the instance has no settings yet."""
+
+    status = 409
+    code = "setup_required"
+
+
 class PayloadTooLarge(AppError):
     status = 413
     code = "payload_too_large"

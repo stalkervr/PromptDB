@@ -6,15 +6,14 @@ Handler signature across the whole API: ``handler(app, request, params)``.
 from __future__ import annotations
 
 from ..auth import SESSION_COOKIE
-from .. import __version__, fields, queries, relations
+from .. import __version__, fields, queries, relations, setup
 from ..db import now_iso
 from ..errors import BadRequest, Unauthorized, ValidationError
 from ..web.response import Response, json_response
 
-EDITABLE_SETTINGS = {
-    "thumbnail_max_edge": (64, 2048),
-    "items_per_page": (1, 500),
-}
+#: the numbers the Settings page edits; the first-run window offers the same two,
+#: and both read this table so a range cannot be right in one place and wrong in the other
+EDITABLE_SETTINGS = setup.LIBRARY_RANGES
 
 #: which groups the home feed shows; stored as groups.show_on_home
 HOME_GROUPS_KEY = "home_group_ids"
@@ -46,7 +45,8 @@ def session(app, request, params) -> Response:
         {
             "authenticated": app.is_authenticated(request),
             "auth_enabled": app.auth.enabled,
-            "username": app.config.username if app.auth.enabled else None,
+            "username": app.accounts.username() if app.auth.enabled else None,
+            "setup_required": app.setup_required,
         }
     )
 
@@ -57,7 +57,7 @@ def login(app, request, params) -> Response:
     username = fields.text_field(payload, "username", max_length=120, required=True)
     password = fields.text_field(payload, "password", max_length=512, required=True)
     if not app.auth.enabled:
-        return json_response({"authenticated": True, "username": app.config.username, "cookie": False})
+        return json_response({"authenticated": True, "username": app.accounts.username(), "cookie": False})
     if not app.auth.check((username, password)):
         raise Unauthorized("invalid username or password", realm=app.config.auth_realm)
     token = app.sessions.issue(username)
@@ -152,7 +152,7 @@ def settings_payload(app) -> dict:
         "max_upload_mb": app.config.max_upload_mb,
         "home_group_ids": queries.visible_group_ids(app.db),
         "auth_enabled": app.auth.enabled,
-        "username": app.config.username if app.auth.enabled else None,
+        "username": app.accounts.username() if app.auth.enabled else None,
         "version": __version__,
         "search_engine": "fts5" if app.db.fts_enabled() else "like",
     }

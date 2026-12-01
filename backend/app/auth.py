@@ -1,4 +1,9 @@
-"""HTTP Basic authentication with scrypt password hashing (stdlib only)."""
+"""Authentication: scrypt password hashing, the instance's user, session cookies.
+
+The credentials live in the ``users`` table rather than in the environment: the
+first-run window asks for a name and a password (spec §13, §14). Whether a password
+is asked for at all is the ``auth_enabled`` row of ``app_config``.
+"""
 
 from __future__ import annotations
 
@@ -6,12 +11,10 @@ import base64
 import hashlib
 import hmac
 import logging
-import os
 import secrets
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
-from .errors import Unauthorized
+from .errors import Unauthorized, ValidationError
 from .db import now_iso
 
 log = logging.getLogger("promptdb.auth")
@@ -27,9 +30,14 @@ DATE_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
 SESSION_COOKIE = "promptdb_session"
 SESSION_MAX_AGE = 30 * 24 * 3600
 
-# Written into the data directory the first time the server has to invent a password.
-PASSWORD_FILE = "admin-password.txt"
-GENERATED_TOKEN_BYTES = 12
+#: app_config key: ask for a password at all (the first-run window sets it)
+AUTH_ENABLED_KEY = "auth_enabled"
+
+#: HTTP Basic puts the name and the password in one "user:pass" header line, so a
+#: colon is unusable; control characters would break the header too. Everything else
+#: is the owner's choice, including an empty or single-character password.
+USERNAME_MAX = 60
+PASSWORD_MAX = 512
 
 
 def hash_password(password: str, *, n: int = SCRYPT_N, r: int = SCRYPT_R, p: int = SCRYPT_P) -> str:
@@ -57,72 +65,129 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
-def resolve_password_hash(
-    *, enabled: bool, data_dir: Path, username: str, password: str, password_hash: str
-) -> str:
-    """Pick the credentials the server starts with, inventing them on the first run.
+def clean_username(raw: str) -> str:
+    """A usable HTTP Basic user name, with the checks that are not a matter of taste."""
+    value = (raw or "").strip()
+    if not value:
+        raise ValidationError("username must not be empty")
+    if len(value) > USERNAME_MAX:
+        raise ValidationError(f"username must be {USERNAME_MAX} characters or fewer")
+    if ":" in value:
+        raise ValidationError("a username cannot contain a colon: HTTP Basic separates user and password with one")
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValidationError("a username cannot contain control characters")
+    return value
 
-    Priority: an explicit ``PROMPTDB_PASSWORD_HASH``, then a plain ``PROMPTDB_PASSWORD``,
-    then the password stored on an earlier start, and only then a freshly generated one.
-    A generated password is kept in ``<data>/admin-password.txt`` (0600) rather than being
-    random per start: an operator who misses the log line would otherwise be locked out of
-    their own library by every ``docker compose up``.
+
+def clean_password(raw: str) -> str:
+    """No length or complexity rule; 512 characters is where the header stops fitting."""
+    if not isinstance(raw, str):
+        raise ValidationError("password must be a string")
+    if len(raw) > PASSWORD_MAX:
+        raise ValidationError(f"password must be {PASSWORD_MAX} characters or fewer")
+    return raw
+
+
+class Accounts:
+    """The one user of the instance, in the ``users`` table.
+
+    The library is single-user by design, so the table is written as "replace":
+    setting up again (or resetting a password) never leaves an old name behind.
+    Changing the credentials revokes the cookies issued for the previous ones.
+
+    ``on_change`` lets the application notice a write to this table: whether the
+    instance still owes its first-run window an answer is cached on the application,
+    and a user created outside that window (``reset-password``, a restore, a test
+    fixture) would otherwise leave the cache saying "unconfigured" forever.
     """
-    if not enabled or password_hash:
-        return password_hash
-    if password:
-        log.info("using the password from PROMPTDB_PASSWORD for user %r", username)
-        return hash_password(password)
 
-    path = data_dir / PASSWORD_FILE
-    stored = _read_password_file(path)
-    if stored:
-        log.info("password for user %r is the one stored in %s", username, path)
-        return hash_password(stored)
+    def __init__(self, db, on_change=None):
+        self.db = db
+        self.on_change = on_change
 
-    generated = secrets.token_urlsafe(GENERATED_TOKEN_BYTES)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        _write_private(path, generated)
-    except OSError as exc:
-        log.warning("cannot write %s (%s): this password only exists in the log", path, exc)
-    log.warning("no password configured — generated one for user %r: %s", username, generated)
-    log.warning("login again any time with the password in %s", path)
-    return hash_password(generated)
+    def current(self):
+        return self.db.query_one("SELECT id, username, password_hash, created_at, updated_at FROM users ORDER BY id LIMIT 1")
 
+    def username(self) -> str | None:
+        row = self.current()
+        return str(row["username"]) if row else None
 
-def _read_password_file(path: Path) -> str:
-    try:
-        return path.read_text(encoding="utf-8").strip()
-    except OSError:
-        return ""
+    def password_hash(self) -> str:
+        row = self.current()
+        return str(row["password_hash"]) if row else ""
 
+    def count(self) -> int:
+        row = self.db.query_one("SELECT COUNT(*) FROM users")
+        return int(row[0]) if row else 0
 
-def _write_private(path: Path, value: str) -> None:
-    # Private from the moment it is created (create-then-chmod would leave it readable to
-    # everyone on the machine for the length of a write), and renamed over the target so an
-    # empty leftover from an interrupted start does not make the write fail.
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.unlink(missing_ok=True)
-    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(value + "\n")
-    os.replace(temporary, path)
+    def exists(self) -> bool:
+        return self.count() > 0
+
+    def store(self, username: str, *, password: str | None = None, password_hash: str = "") -> dict:
+        """Write the single row, hashing the password unless a hash was handed over."""
+        name = clean_username(username)
+        if password is None:
+            stored = password_hash
+            if not stored:
+                raise ValidationError("either a password or a password hash is needed")
+        else:
+            stored = hash_password(clean_password(password))
+
+        moment = now_iso()
+        with self.db.transaction():
+            self.db.execute("DELETE FROM users")
+            self.db.execute(
+                "INSERT INTO users (username, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (name, stored, moment, moment),
+            )
+        self.db.execute("DELETE FROM auth_sessions")
+        log.info("credentials stored for user %r", name)
+        self._changed()
+        return {"username": name, "created_at": moment}
+
+    def set_password(self, password: str) -> dict:
+        row = self.current()
+        if row is None:
+            raise ValidationError("the library has no user yet")
+        stored = hash_password(clean_password(password))
+        with self.db.transaction():
+            self.db.execute("UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?", (stored, now_iso(), row["id"]))
+            self.db.execute("DELETE FROM auth_sessions")
+        log.info("password changed for user %r", str(row["username"]))
+        return {"username": str(row["username"])}
+
+    def _changed(self) -> None:
+        if self.on_change is not None:
+            self.on_change()
 
 
 class Authenticator:
-    def __init__(self, *, enabled: bool, username: str, password_hash: str):
-        self.enabled = enabled
-        self.username = username
-        self.password_hash = password_hash
-        if enabled and not password_hash:
-            generated = secrets.token_urlsafe(GENERATED_TOKEN_BYTES)
-            self.password_hash = hash_password(generated)
-            log.warning(
-                "no password was handed to the server: generated %r for user %r, valid for this run only",
-                generated,
-                username,
-            )
+    """Decides whether a request may see the library.
+
+    ``enabled`` is a stored preference (``app_config.auth_enabled``) that falls back
+    to the environment, because the first-run window asks whether a password is
+    wanted at all. The credentials themselves are the row in ``users``.
+    """
+
+    def __init__(self, db, *, default_enabled: bool = True, on_accounts_change=None):
+        self.db = db
+        self.accounts = Accounts(db, on_change=on_accounts_change)
+        self.default_enabled = default_enabled
+
+    @property
+    def enabled(self) -> bool:
+        raw = self.db.get_config(AUTH_ENABLED_KEY)
+        if raw is None:
+            return self.default_enabled
+        return raw.strip().lower() not in ("0", "", "false", "off", "no")
+
+    @property
+    def username(self) -> str | None:
+        return self.accounts.username()
+
+    @property
+    def password_hash(self) -> str:
+        return self.accounts.password_hash()
 
     def authenticate(self, credentials: tuple[str, str] | None, realm: str) -> None:
         if not self.enabled:
@@ -138,12 +203,17 @@ class Authenticator:
             return True
         if credentials is None:
             return False
+        row = self.accounts.current()
+        if row is None:
+            # No user yet: the instance is waiting for its first-run window.
+            return False
         user, password = credentials
-        user_ok = hmac.compare_digest(user.encode("utf-8"), self.username.encode("utf-8"))
-        password_ok = verify_password(password, self.password_hash)
+        stored = str(row["password_hash"])
+        user_ok = hmac.compare_digest(user.encode("utf-8"), str(row["username"]).encode("utf-8"))
+        password_ok = verify_password(password, stored)
         if not (user_ok and password_ok):
             # Constant-ish work regardless of which check failed.
-            verify_password(secrets.token_urlsafe(12), self.password_hash or hash_password("decoy"))
+            verify_password(secrets.token_urlsafe(12), stored or hash_password("decoy"))
             return False
         return True
 

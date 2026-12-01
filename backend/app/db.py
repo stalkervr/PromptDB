@@ -243,17 +243,38 @@ class Database:
 
     # --------------------------------------------------------------- settings
     def get_setting(self, key: str, default: str | None = None) -> str | None:
-        row = self.query_one("SELECT value FROM app_settings WHERE key = ?", (key,))
-        return row["value"] if row else default
+        return self._get_value("app_settings", key, default)
 
     def set_setting(self, key: str, value: str) -> None:
+        self._put_value("app_settings", key, value)
+
+    def all_settings(self) -> dict[str, str]:
+        return self._all_values("app_settings")
+
+    # ----------------------------------------------------------------- config
+    def get_config(self, key: str, default: str | None = None) -> str | None:
+        return self._get_value("app_config", key, default)
+
+    def set_config(self, key: str, value: str) -> None:
+        self._put_value("app_config", key, value)
+
+    def all_config(self) -> dict[str, str]:
+        return self._all_values("app_config")
+
+    # ``app_settings`` (preferences) and ``app_config`` (instance settings chosen in
+    # the first-run window) are the same shape, so one pair of helpers covers both.
+    def _get_value(self, table: str, key: str, default: str | None) -> str | None:
+        row = self.query_one(f"SELECT value FROM {table} WHERE key = ?", (key,))
+        return row["value"] if row else default
+
+    def _put_value(self, table: str, key: str, value: str) -> None:
         self.execute(
-            """
-            INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)
+            f"""
+            INSERT INTO {table} (key, value, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
             """,
             (key, value, now_iso()),
         )
 
-    def all_settings(self) -> dict[str, str]:
-        return {row["key"]: row["value"] for row in self.query("SELECT key, value FROM app_settings")}
+    def _all_values(self, table: str) -> dict[str, str]:
+        return {row["key"]: row["value"] for row in self.query(f"SELECT key, value FROM {table}")}

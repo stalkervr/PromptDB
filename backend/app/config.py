@@ -86,11 +86,20 @@ class Config:
     password: str = ""
 
     @classmethod
-    def from_env(cls) -> "Config":
+    def from_env(cls, data_dir: Path | None = None) -> "Config":
+        """Build the configuration, optionally rooted at another data directory.
+
+        The first-run window can put the library on another disk; every path below is
+        still read from the environment, so ``PROMPTDB_ORIGINALS_DIR`` and friends keep
+        their meaning and only the root they hang under changes.
+        """
         from . import __version__
 
         base = Path(_env("PROMPTDB_HOME", ".") or ".").expanduser().resolve()
-        data_dir = _env_path("PROMPTDB_DATA_DIR", base / "data", base)
+        if data_dir is not None:
+            data_dir = Path(data_dir).expanduser().resolve()
+        else:
+            data_dir = _env_path("PROMPTDB_DATA_DIR", base / "data", base)
 
         max_upload_mb = _env_int("PROMPTDB_MAX_UPLOAD_MB", 100, minimum=1, maximum=1024)
         config = cls(
