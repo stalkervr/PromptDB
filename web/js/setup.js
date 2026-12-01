@@ -33,6 +33,11 @@ export async function openSetup() {
 function build(suggested) {
   const limits = suggested.limits || {};
   const library = limits.library || {};
+  const roots = (suggested.writable_roots || []).join(", ");
+  // The deployment decides the two folders when it fixes them (a container mounts its
+  // disk), so the window shows where they are instead of asking for a path that cannot be
+  // created here. The values still appear: an operator has to know which folder to mount.
+  const foldersFixed = suggested.fixed_folders === true;
 
   const username = inputField("text", "Username", {
     value: suggested.username || "admin",
@@ -45,8 +50,8 @@ function build(suggested) {
   const askPassword = checkboxField("Ask for this password when opening the library");
   askPassword.input.checked = suggested.auth_enabled !== false;
 
-  const dataDir = inputField("text", "Data folder", { value: suggested.data_dir, spellcheck: "false" });
-  const backupDir = inputField("text", "Backup folder", { value: suggested.backup_dir, spellcheck: "false" });
+  const dataDir = foldersFixed ? null : inputField("text", "Data folder", { value: suggested.data_dir, spellcheck: "false" });
+  const backupDir = foldersFixed ? null : inputField("text", "Backup folder", { value: suggested.backup_dir, spellcheck: "false" });
   const autoBackup = checkboxField("Write a copy automatically");
   autoBackup.input.checked = suggested.backup_auto_enabled !== false;
   const backupTime = inputField("time", "At", { value: suggested.backup_time || "00:00" });
@@ -107,13 +112,23 @@ function build(suggested) {
       }),
     ]),
     section("Where it lives", [
-      el("div", { class: "form-grid" }, [
-        wide(fieldWithDataDir(dataDir, "Everything the library owns: the database, the originals, the thumbnails.")),
-        wide(fieldWithDataDir(backupDir, "The copies the app writes. Never put it inside the data folder.")),
-      ]),
+      foldersFixed
+        ? el("div", { class: "fixed-folders" }, [folderRow("Data folder", suggested.data_dir), folderRow("Copies folder", suggested.backup_dir)])
+        : el("div", { class: "form-grid" }, [
+            wide(fieldWithDataDir(dataDir, "Everything the library owns: the database, the originals, the thumbnails.")),
+            wide(fieldWithDataDir(backupDir, "The copies the app writes. Never put it inside the data folder.")),
+          ]),
       el("span", {
         class: "hint",
-        text: "Changing the data folder moves the library there — only while it is empty, which is why this is offered now. In a container, name a folder the container mounts (/data, /backups by default): any other path is gone when the container is recreated.",
+        // The two paths are seen by the process, not by the browser: in a container a host
+        // path is unreachable unless it is mounted, and the operator has to hear that here
+        // rather than from a Permission denied.
+        text: foldersFixed
+          ? "These folders are set by the deployment, not here: in Docker they are the mounted folders of docker-compose.yml (PROMPTDB_DATA_HOST / PROMPTDB_BACKUP_HOST), on the host PROMPTDB_DATA_DIR / PROMPTDB_BACKUP_DIR. Change them there and restart — the library keeps its settings."
+          : "Changing the data folder moves the library there — only while it is empty, which is why this is offered now." +
+            (roots
+              ? ` This process writes to: ${roots}. In a container the disk is chosen on the host, by the mounted folders, so a path outside them cannot be created here — and a folder that is not mounted is gone when the container is recreated.`
+              : " In a container, name a folder the container mounts (/data, /backups by default): any other path is gone when the container is recreated."),
       }),
     ]),
     section("Copies", [
@@ -153,6 +168,13 @@ function section(title, children) {
   return el("div", { class: "setup-section" }, [el("h3", { text: title })].concat(children));
 }
 
+function folderRow(label, value) {
+  return el("div", { class: "fixed-folder" }, [
+    el("span", { class: "fixed-folder-label", text: label }),
+    el("code", { class: "fixed-folder-path", text: value || "" }),
+  ]);
+}
+
 async function submitAnswers(event, { form, submit, errorEl, fields }) {
   event.preventDefault();
   errorEl.hidden = true;
@@ -161,8 +183,6 @@ async function submitAnswers(event, { form, submit, errorEl, fields }) {
     password: fields.password.input.value,
     password_confirm: fields.repeated.input.value,
     auth_enabled: fields.askPassword.input.checked,
-    data_dir: fields.dataDir.input.value.trim(),
-    backup_dir: fields.backupDir.input.value.trim(),
     backup_auto_enabled: fields.autoBackup.input.checked,
     backup_time: fields.backupTime.input.value,
     backup_keep: Number(fields.keep.input.value),
@@ -171,6 +191,10 @@ async function submitAnswers(event, { form, submit, errorEl, fields }) {
     host: fields.host.input.value.trim(),
     port: Number(fields.port.input.value),
   };
+  // A deployment that fixes the folders hides both inputs; sending the value back would be
+  // read as a request to move the library somewhere the process cannot write.
+  if (fields.dataDir) values.data_dir = fields.dataDir.input.value.trim();
+  if (fields.backupDir) values.backup_dir = fields.backupDir.input.value.trim();
 
   if (values.password !== values.password_confirm) {
     showError(errorEl, "The two passwords do not match.");

@@ -16,7 +16,7 @@ import shutil
 import sqlite3
 from pathlib import Path
 
-from . import backups
+from . import backups, paths
 from .auth import (
     AUTH_ENABLED_KEY,
     PASSWORD_MAX,
@@ -151,7 +151,7 @@ def plan_data_dir(app, raw: str) -> Path:
     try:
         path.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise ValidationError(f"the data directory cannot be created: {exc}") from None
+        raise paths.creation_problem(app, "data directory", path, exc) from None
     if not os.access(path, os.W_OK):
         raise ValidationError(f"the data directory is not writable: {path}")
     _refuse_unless_empty(app)
@@ -193,6 +193,25 @@ def _refuse_unless_empty(app) -> None:
         raise ValidationError(
             "the data folder can only be moved while the library is empty — move the files yourself and point PROMPTDB_DATA_DIR at them"
         )
+
+
+def _refuse_moved_folder(app, name: str, raw, current: Path) -> None:
+    """Refuse to move a folder the deployment has fixed, and say where it is set instead.
+
+    The window hides both fields when the folders are fixed, so an answer reaching here came
+    from an API call or a remembered bookmark. Ignoring it silently would read as a lost
+    setting, so the refusal names the place the folder is really chosen.
+    """
+    value = str(raw or "").strip()
+    if not value:
+        return
+    if _resolve(value, app.config.data_dir.parent) == current.resolve():
+        return
+    raise ValidationError(
+        f"{name} is fixed by this deployment: in Docker change the mounted folders "
+        "(PROMPTDB_DATA_HOST / PROMPTDB_BACKUP_HOST in docker-compose.yml), on the host "
+        "PROMPTDB_DATA_DIR / PROMPTDB_BACKUP_DIR"
+    )
 
 
 def _copy_database(source: Path, target: Path) -> None:
@@ -261,6 +280,12 @@ def suggestions(app) -> dict:
         "auth_enabled": app.auth.enabled,
         "data_dir": str(app.config.data_dir),
         "backup_dir": str(backups.directory(app)),
+        # A path typed into the window is a path inside the container, so the window is told
+        # which folders can actually be written before anyone types one.
+        "writable_roots": paths.writable_roots(app),
+        # A deployment that fixes the folders (the image does this for its own mounts) is
+        # shown the two paths instead of being asked for them.
+        "fixed_folders": bool(app.config.fixed_folders),
         "backup_keep": backups.keep(app),
         "backup_auto_enabled": backups.auto_enabled(app),
         "backup_time": backups.app_time(app),
@@ -309,6 +334,12 @@ def plan(app, payload: dict) -> dict:
             raise ValidationError("the two passwords do not match")
 
     auth_enabled = bool_field(payload, "auth_enabled", default=app.auth.enabled)
+
+    # A fixed deployment decides the two folders with its mounts, so an answer that moves
+    # one of them is refused here rather than traced back from a mkdir in a read-only place.
+    if app.config.fixed_folders:
+        _refuse_moved_folder(app, "data_dir", payload.get("data_dir"), app.config.data_dir)
+        _refuse_moved_folder(app, "backup_dir", payload.get("backup_dir"), backups.directory(app))
 
     numbers: dict[str, int] = {}
     for key, (minimum, maximum) in LIBRARY_RANGES.items():

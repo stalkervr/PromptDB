@@ -1062,6 +1062,23 @@ dialog; it is only wider, because a folder path has to be readable to be checked
   color: var(--text-muted);
 }
 .setup .backup-schedule { margin-top: 2px; }
+/* A deployment that fixes the folders shows the two paths instead of asking for them. The
+   row borrows the shape of a text field — same height, radius and surface — because it is
+   read as a field that happens to be closed, and the path is monospaced so a long one can
+   be checked character by character. */
+.fixed-folders { display: grid; gap: 12px; }
+.fixed-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--control-height);
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--bg-elevated);
+}
+.fixed-folder-label { font-size: 0.82rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+.fixed-folder-path { font-family: var(--mono); font-size: 0.84rem; color: var(--text); overflow-wrap: anywhere; }
 
 /* --------------------------------------------------------------- upload form */
 .upload-modal { width: min(100%, 570px); }

@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import paths
 
 log = logging.getLogger("promptdb.config")
 
@@ -88,6 +89,10 @@ class Config:
     # Plain password from the environment, hashed at start. A convenience for people who
     # do not want to keep a scrypt hash around; PROMPTDB_PASSWORD_HASH still wins.
     password: str = ""
+    # The two folders the first-run window would otherwise ask for. A container cannot
+    # honour an answer here — its library and its copies are the mounted folders — so the
+    # window shows them read only and says where they are really chosen.
+    fixed_folders: bool = False
 
     @classmethod
     def from_env(cls, data_dir: Path | None = None) -> "Config":
@@ -132,6 +137,7 @@ class Config:
             ffprobe_path=_env("PROMPTDB_FFPROBE_PATH", "ffprobe"),
             log_level=_env("PROMPTDB_LOG_LEVEL", "info").lower(),
             version=__version__,
+            fixed_folders=_env_bool("PROMPTDB_FIXED_FOLDERS", paths.in_container()),
         )
         config.ensure_dirs()
         return config

@@ -52,12 +52,17 @@ RUN chmod 0755 /app/docker/perms.sh
 # Paths are resolved relative to the package, so no variable is required here.
 WORKDIR /app/backend
 
+# PROMPTDB_FIXED_FOLDERS=1: the library and the copies are the two folders the stack mounts,
+# so the first-run window shows them instead of asking for a path this container cannot
+# create. Set it to 0 to be asked again — useful when a whole disk is mounted and the app
+# may choose a subfolder inside it.
 ENV PROMPTDB_HOST=0.0.0.0 \
     PROMPTDB_PORT=8765 \
     PROMPTDB_DATA_DIR=/data \
     PROMPTDB_BACKUP_DIR=/backups \
     PROMPTDB_UID=1000 \
     PROMPTDB_GID=1000 \
+    PROMPTDB_FIXED_FOLDERS=1 \
     PROMPTDB_LOG_LEVEL=info
 
 # The entry point has to be importable from the working directory; catching that

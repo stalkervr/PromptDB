@@ -25,6 +25,7 @@ from threading import Event, Thread
 
 from .db import now_iso
 from .errors import Conflict, NotFound, ValidationError
+from . import paths
 
 log = logging.getLogger("promptdb.backups")
 
@@ -139,7 +140,7 @@ def resolve_directory(app, raw: str) -> Path:
     try:
         path.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise ValidationError(f"the backup directory cannot be created: {exc}") from None
+        raise paths.creation_problem(app, "backup directory", path, exc) from None
     if not os.access(path, os.W_OK):
         raise ValidationError(f"the backup directory is not writable: {path}")
     return path
@@ -198,6 +199,9 @@ def summary(app) -> dict:
             "status": app.db.get_setting(SETTING_LAST_STATUS) or "",
         },
         "max_keep": MAX_KEEP,
+        # Settings shows these next to the folder field: a path the operator typed by hand
+        # is a path inside the container, and only the mounted folders can hold copies.
+        "writable_roots": paths.writable_roots(app),
         "archives": [archive.public() for archive in list_archives(out)],
         "exists": out.is_dir(),
     }

@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from app import paths
 from app.config import Config
 
 
@@ -117,6 +118,15 @@ class OverrideTests(EnvCase):
         self.assertTrue(self.env(AUTH_ENABLED="yes").auth_enabled)
         self.assertTrue(self.env(PROMPTDB_COOKIE_SECURE="true").cookie_secure)
         self.assertFalse(self.env(PROMPTDB_COOKIE_SECURE="no").cookie_secure)
+
+    def test_the_folders_are_fixed_when_the_deployment_says_so(self) -> None:
+        # Inside a container the library and the copies are the mounted folders, so the image
+        # declares them fixed rather than letting the browser name a path in its own layer.
+        self.assertIs(self.env(PROMPTDB_FIXED_FOLDERS="1").fixed_folders, True)
+        self.assertIs(self.env(PROMPTDB_FIXED_FOLDERS="off").fixed_folders, False)
+        # Unset: the process decides for itself, which is how a hand-written compose file
+        # or a podman run behaves without declaring anything.
+        self.assertIs(self.env(PROMPTDB_FIXED_FOLDERS="").fixed_folders, paths.in_container())
 
 
 class ValidationTests(EnvCase):

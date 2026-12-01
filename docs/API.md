@@ -50,7 +50,7 @@
 `/api/health`, `/api/session` и `/api/setup`, остальные отвечают
 `409 setup_required`.
 | `GET /api/session` | `{authenticated, auth_enabled, username}` — публичный |
-| `GET /api/setup` | `{setup_required, version, suggestions}` — публичный; `suggestions` — текущие значения, с которых окно первоначальной настройки стартует |
+| `GET /api/setup` | `{setup_required, version, suggestions}` — публичный; `suggestions` — текущие значения, с которых окно первоначальной настройки стартует, плюс `writable_roots` (каталоги, в которые этот процесс может писать) и `fixed_folders` (папки задает раскладка, окно их не спрашивает) |
 | `POST /api/setup` | ответы окна: `{username, password, password_confirm, auth_enabled, data_dir, backup_dir, backup_auto_enabled, backup_time, backup_keep, items_per_page, thumbnail_max_edge, host, port}` → сохранённые значения плюс `moved` и `listen.restart_required`. Публичный только пока инстанс не настроен; после — `409` |
 | `POST /api/login` | `{username, password}` → `{authenticated, username, cookie: true}` + `Set-Cookie`. Требует Basic-учётные данные в заголовке: эндпоинт меняет Basic на cookie-сессию |
 | `POST /api/logout` | сбрасывает cookie |
@@ -76,6 +76,12 @@
 составу (потолок 512 символов — дальше он не влезает в Basic-заголовок). `data_dir`
 переносит библиотеку на другой диск только пока она пуста, поэтому окно предлагается
 именно на первом запуске; `host` и `port` применяются после перезапуска.
+
+`data_dir` и `backup_dir` необязательны: без них остаются текущие. Когда раскладка объявила
+папки фиксированными (`PROMPTDB_FIXED_FOLDERS`, а в контейнере и так — это смонтированные
+каталоги), ответ, который пытается перенести одну из них, получает `422` с указанием, где её
+менять: `PROMPTDB_DATA_HOST` / `PROMPTDB_BACKUP_HOST` в `docker-compose.yml` или
+`PROMPTDB_DATA_DIR` / `PROMPTDB_BACKUP_DIR` на хосте.
 
 `GET /api/stats`:
 

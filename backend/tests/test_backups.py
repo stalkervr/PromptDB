@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import tarfile
 import time
@@ -158,6 +159,9 @@ class BackupCopyTests(LibraryTestCase):
         self.assertTrue(listing["max_keep"] >= backups.DEFAULT_KEEP)
         self.assertEqual(listing["archives"], [])
         self.assertEqual(listing["last"]["file"], "")
+        # The panel prints these next to the folder field, so a typed path that belongs to
+        # another uid is answered with the folders that really can be written.
+        self.assertIn(str(self.app.config.data_dir), listing["writable_roots"])
 
     def test_a_relative_directory_is_taken_relative_to_the_library(self) -> None:
         response = self.client.put("/api/backups/settings", {"dir": "other-copies"})
@@ -168,6 +172,24 @@ class BackupCopyTests(LibraryTestCase):
         response = self.client.put("/api/backups/settings", {"dir": str(self.app.config.data_dir / "backups")})
         self.assertEqual(response.status, 422)
         self.assertIn("data directory", response.json()["error"]["message"])
+
+    def test_a_folder_this_process_may_not_create_names_the_folders_it_may(self) -> None:
+        # The usual container surprise: the mount belongs to another uid, so the mkdir the
+        # browser asked for answers "[Errno 13] Permission denied". Alone that is not
+        # fixable, so the message has to name the folders which do work here.
+        if os.geteuid() == 0:
+            self.skipTest("root is never refused a folder")
+        locked = self.app.config.data_dir.parent / "locked"
+        locked.mkdir(mode=0o500)
+
+        response = self.client.put("/api/backups/settings", {"dir": str(locked / "copies")})
+        locked.chmod(0o700)
+        self.assertEqual(response.status, 422, response.text)
+        message = response.json()["error"]["message"]
+        self.assertIn("Permission denied", message, "the reason itself must stay visible")
+        self.assertIn("may not create folders there", message)
+        self.assertIn(str(self.app.config.data_dir), message, "the usable folders have to be named")
+        self.assertIn("mounted folders", message)
 
     def test_the_schedule_is_validated(self) -> None:
         for value in ("25:00", "3:00pm", "0700", ""):

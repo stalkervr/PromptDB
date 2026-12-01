@@ -46,6 +46,11 @@ services:
       - "${PROMPTDB_BIND:-127.0.0.1}:${PROMPTDB_PORT:-8765}:${PROMPTDB_PORT:-8765}"
     environment:
       PROMPTDB_DATA_DIR: /data
+      # The window does not ask where the library and the copies live: the two volumes below
+      # are the answer, and a folder the browser was given would be a path in an image layer
+      # that is thrown away on the next recreate. Set PROMPTDB_FIXED_FOLDERS=0 in .env to be
+      # asked anyway — for example when a whole disk is mounted and a subfolder is chosen here.
+      PROMPTDB_FIXED_FOLDERS: ${PROMPTDB_FIXED_FOLDERS:-1}
       PROMPTDB_HOST: 0.0.0.0
       PROMPTDB_PORT: ${PROMPTDB_PORT:-8765}
       PROMPTDB_MAX_UPLOAD_MB: ${PROMPTDB_MAX_UPLOAD_MB:-100}

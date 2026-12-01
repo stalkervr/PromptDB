@@ -209,6 +209,19 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("PROMPTDB_BACKUP_DIR: /backups", compose)
         self.assertIn("${PROMPTDB_BACKUP_HOST:-./backups}:/backups", compose)
 
+    def test_the_container_does_not_ask_for_folders_it_cannot_create(self) -> None:
+        # A folder typed into the first-run window of a container is a folder inside the
+        # image: writable for a moment, gone on the next recreate. The deployment therefore
+        # declares both folders fixed, and the window reports them instead of asking.
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("PROMPTDB_FIXED_FOLDERS=1", dockerfile)
+
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("PROMPTDB_FIXED_FOLDERS: ${PROMPTDB_FIXED_FOLDERS:-1}", compose)
+        # compose interpolates .env, so an operator who really wants to choose a subfolder
+        # inside a mounted disk can undo the declaration without rebuilding the image.
+        self.assertIn("${PROMPTDB_DATA_HOST:-./data}:/data", compose)
+
     def test_a_fresh_clone_needs_no_configuration(self) -> None:
         # The first start used to mean: copy .env, edit the uid/gid so the container can
         # write ./data, hash a password by hand. Two commands have to be enough, so the

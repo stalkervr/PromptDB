@@ -740,7 +740,16 @@ function renderBackups(card, info) {
     el("div", { class: "field" }, [
       el("label", { text: "Backup folder" }),
       dirField,
-      el("span", { class: "hint", text: "A folder on the server, never inside the data folder. A relative path is taken from the folder above it." }),
+      el("span", {
+        class: "hint",
+        // A typed path is a path inside the container, so the folder the process can
+        // actually write is named next to the field rather than guessed by the operator.
+        text:
+          "A folder on the server, never inside the data folder. A relative path is taken from the folder above it." +
+          (info.writable_roots && info.writable_roots.length
+            ? ` This process writes to: ${info.writable_roots.join(", ")} — in a container the disk is chosen on the host, by the mounted folder, so a path outside these cannot be created.`
+            : ""),
+      }),
     ]),
     el("div", { class: "field" }, [
       el("label", { text: "Copies to keep" }),
