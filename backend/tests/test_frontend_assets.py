@@ -840,32 +840,41 @@ class ModuleContractTests(unittest.TestCase):
         self.assertNotIn("width: min(100%, 760px);", css)
         self.assertNotIn("minmax(0, 1.4fr)", css)
 
-    def test_the_viewer_leads_with_the_run_and_folds_the_rest(self) -> None:
-        # One ComfyUI run can dump dozens of keys into extra_parameters. The card has
-        # to lead with the identity of a run (sampler, LoRA) and fold the remainder —
-        # sampling keys included, because a double sampler produces eight of them.
+    def test_the_viewer_describes_the_file_and_folds_the_run(self) -> None:
+        # One ComfyUI run can dump dozens of keys into extra_parameters. The card
+        # answers what the file is; how it was generated — seed, steps, CFG, the
+        # sampler, its scheduler under either spelling, and every key under
+        # "sampler." — folds behind one control, since a double sampler alone
+        # produces eight of them.
         viewer = self.modules()["viewer.js"]
         self.assertIn("const LORA_KEYS =", viewer)
         self.assertIn("const SAMPLING_PREFIX = \"sampler.\";", viewer)
-        self.assertIn("const INLINE_SAMPLING_LIMIT = 4;", viewer)
-        self.assertIn('if (item.sampler) rows.push(["Sampler", item.sampler]);', viewer)
-        self.assertIn('if (lora) rows.push(["LoRA", lora]);', viewer)
-        # A scheduler belongs to the run, not to the leftovers: a graph calls the key
-        # "scheduler" and the save node calls it "sheduler_1", so both spellings are
-        # hoisted between the sampler and the LoRA.
         self.assertIn('const SCHEDULER_HINTS = ["schedu", "shedu"];', viewer)
-        self.assertIn("rows.push(...schedulerRows(schedulers));", viewer)
         self.assertIn("const sampling = rest.filter(([key]) => isSamplingKey(key) && !isSchedulerKey(key));", viewer)
         self.assertIn("const others = rest.filter(([key]) => !isSamplingKey(key) && !isSchedulerKey(key));", viewer)
-        sampler_at = viewer.index('rows.push(["Sampler", item.sampler]);')
-        scheduler_at = viewer.index("rows.push(...schedulerRows(schedulers));")
-        lora_at = viewer.index('rows.push(["LoRA", lora]);')
-        self.assertTrue(sampler_at < scheduler_at < lora_at, "the scheduler belongs next to the sampler")
-        self.assertIn("Scheduler ${digits[0]}", viewer)
-        self.assertIn("if (sampling.length && sampling.length <= INLINE_SAMPLING_LIMIT) rows.push(...sampling);", viewer)
-        self.assertIn('foldSection("Sampling parameters", sampling)', viewer)
+        self.assertIn('if (lora) rows.push(["LoRA", lora]);', viewer)
+        self.assertIn('foldSection("Sampling parameters", run)', viewer)
         self.assertIn('foldSection("Extra parameters", others)', viewer)
         self.assertNotIn('text: "Extra parameters"', viewer)
+
+        folded = viewer[viewer.index("const run = [];") : viewer.index("const blocks = [definitionList(rows)];")]
+        for needle in (
+            'run.push(["Seed", String(item.seed)]);',
+            'run.push(["Steps", String(item.steps)]);',
+            'run.push(["CFG scale", String(item.cfg_scale)]);',
+            'run.push(["Sampler", item.sampler]);',
+            "run.push(...schedulerRows(schedulers));",
+            "run.push(...sampling);",
+        ):
+            self.assertIn(needle, folded)
+        sampler_at = folded.index('run.push(["Sampler"')
+        scheduler_at = folded.index("run.push(...schedulerRows(schedulers));")
+        self.assertLess(sampler_at, scheduler_at, "the scheduler reads next to the sampler")
+        self.assertIn("Scheduler ${digits[0]}", viewer)
+
+        # nothing of the run stays inline, and nothing is shown inline on a limit
+        for needle in ('rows.push(["Seed"', 'rows.push(["Steps"', 'rows.push(["Sampler"', "INLINE_SAMPLING_LIMIT"):
+            self.assertNotIn(needle, viewer)
 
         fold = viewer[viewer.index("function foldSection") : viewer.index("function metaSection")]
         self.assertIn('"aria-expanded": "false"', fold)

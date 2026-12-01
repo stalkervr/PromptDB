@@ -379,15 +379,13 @@ async function copyWorkflow(item) {
   }
 }
 
-// The reader wants the identity of a run first: model, seed, sampler, scheduler,
-// LoRA. The custom save node and a ComfyUI graph put many more keys in
-// extra_parameters than anyone wants to scroll past, so the scheduler and the LoRA
-// move up next to the sampler, sampling keys stay inline while there are only a
-// handful of them, and everything else folds behind the same control the upload
-// form uses.
+// The Parameters card answers "what is this file": format, size, dimensions, where
+// it came from and when it was added. How it was generated is a separate question,
+// so every knob of the run — seed, steps, CFG, the sampler and its scheduler, plus
+// whatever the custom save node or the graph adds under "sampler." — folds behind
+// one control, and the leftovers behind a second one.
 const LORA_KEYS = ["lora", "loras", "lora_name", "lora_names"];
 const SAMPLING_PREFIX = "sampler.";
-const INLINE_SAMPLING_LIMIT = 4;
 // A run stores the scheduler under a name of its own choosing: a graph says
 // "scheduler", the save node says "sheduler_1". The leaf is matched on either
 // spelling instead of one exact word.
@@ -472,18 +470,20 @@ function metaSection(item) {
   if (item.width && item.height) rows.push(["Dimensions", `${item.width} × ${item.height} px`]);
   if (item.media_type === "video" && item.duration) rows.push(["Duration", formatDuration(item.duration)]);
   if (item.model_name) rows.push(["Model", item.model_name]);
-  if (item.seed) rows.push(["Seed", String(item.seed)]);
-  if (item.sampler) rows.push(["Sampler", item.sampler]);
-  rows.push(...schedulerRows(schedulers));
   if (lora) rows.push(["LoRA", lora]);
-  if (item.steps !== null && item.steps !== undefined) rows.push(["Steps", String(item.steps)]);
-  if (item.cfg_scale !== null && item.cfg_scale !== undefined) rows.push(["CFG scale", String(item.cfg_scale)]);
-  if (sampling.length && sampling.length <= INLINE_SAMPLING_LIMIT) rows.push(...sampling);
   if (item.file_name) rows.push(["Original file", item.file_name]);
   rows.push(["Added", formatDate(item.created_at)], ["Updated", formatDate(item.updated_at)], ["ID", `#${item.id}`]);
 
+  const run = [];
+  if (item.seed) run.push(["Seed", String(item.seed)]);
+  if (item.steps !== null && item.steps !== undefined) run.push(["Steps", String(item.steps)]);
+  if (item.cfg_scale !== null && item.cfg_scale !== undefined) run.push(["CFG scale", String(item.cfg_scale)]);
+  if (item.sampler) run.push(["Sampler", item.sampler]);
+  run.push(...schedulerRows(schedulers));
+  run.push(...sampling);
+
   const blocks = [definitionList(rows)];
-  if (sampling.length > INLINE_SAMPLING_LIMIT) blocks.push(foldSection("Sampling parameters", sampling));
+  if (run.length) blocks.push(foldSection("Sampling parameters", run));
   if (others.length) blocks.push(foldSection("Extra parameters", others));
   return el("div", {}, [el("div", { class: "section-label", text: "Parameters" }), el("div", { class: "meta-stack" }, blocks)]);
 }
