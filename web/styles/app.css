@@ -973,6 +973,10 @@ body.modal-open .main-scroll { overflow: hidden; }
 .meta-list { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 0.88rem; }
 .meta-list dt { color: var(--text-muted); }
 .meta-list dd { margin: 0; word-break: break-word; }
+/* The parameter card stacks the run identity and the folds that hide the rest. */
+.meta-stack { display: grid; gap: 10px; }
+.meta-fold { display: grid; gap: 6px; }
+.meta-fold .advanced-toggle { justify-self: start; }
 
 .prompt-block {
   background: var(--surface);

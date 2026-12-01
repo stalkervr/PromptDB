@@ -840,6 +840,32 @@ class ModuleContractTests(unittest.TestCase):
         self.assertNotIn("width: min(100%, 760px);", css)
         self.assertNotIn("minmax(0, 1.4fr)", css)
 
+    def test_the_viewer_leads_with_the_run_and_folds_the_rest(self) -> None:
+        # One ComfyUI run can dump dozens of keys into extra_parameters. The card has
+        # to lead with the identity of a run (sampler, LoRA) and fold the remainder —
+        # sampling keys included, because a double sampler produces eight of them.
+        viewer = self.modules()["viewer.js"]
+        self.assertIn("const LORA_KEYS =", viewer)
+        self.assertIn("const SAMPLING_PREFIX = \"sampler.\";", viewer)
+        self.assertIn("const INLINE_SAMPLING_LIMIT = 4;", viewer)
+        self.assertIn('if (item.sampler) rows.push(["Sampler", item.sampler]);', viewer)
+        self.assertIn('if (lora) rows.push(["LoRA", lora]);', viewer)
+        self.assertIn("if (sampling.length && sampling.length <= INLINE_SAMPLING_LIMIT) rows.push(...sampling);", viewer)
+        self.assertIn('foldSection("Sampling parameters", sampling)', viewer)
+        self.assertIn('foldSection("Extra parameters", others)', viewer)
+        self.assertNotIn('text: "Extra parameters"', viewer)
+
+        fold = viewer[viewer.index("function foldSection") : viewer.index("function metaSection")]
+        self.assertIn('"aria-expanded": "false"', fold)
+        self.assertIn('"aria-controls": id', fold)
+        self.assertIn("list.hidden = true;", fold)
+        self.assertIn('class: "button small ghost advanced-toggle"', fold)
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn(".meta-stack { display: grid; gap: 10px; }", css)
+        self.assertIn(".meta-fold { display: grid; gap: 6px; }", css)
+        self.assertIn(".meta-fold .advanced-toggle { justify-self: start; }", css)
+
     def test_topbar_controls_share_one_height_and_radius(self) -> None:
         # Search, sort, filters and the action buttons sat on different heights
         # and radii, which made the panel row look assembled from three toolkits.

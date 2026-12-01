@@ -379,7 +379,64 @@ async function copyWorkflow(item) {
   }
 }
 
+// The reader wants the identity of a run first: model, seed, sampler, LoRA. The
+// custom save node and a ComfyUI graph put many more keys in extra_parameters than
+// anyone wants to scroll past, so LoRA moves up next to the sampler, sampling keys
+// stay inline while there are only a handful of them, and everything else folds
+// behind the same control the upload form uses.
+const LORA_KEYS = ["lora", "loras", "lora_name", "lora_names"];
+const SAMPLING_PREFIX = "sampler.";
+const INLINE_SAMPLING_LIMIT = 4;
+
+function extraEntries(extra) {
+  if (extra === null || extra === undefined || extra === "") return [];
+  if (Array.isArray(extra)) return extra.map((value, index) => [`#${index + 1}`, value]);
+  if (typeof extra !== "object") return [["value", extra]];
+  return Object.entries(extra);
+}
+
+function displayValue(value) {
+  if (Array.isArray(value)) return value.map((entry) => displayValue(entry)).join(", ");
+  if (value !== null && typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function definitionList(rows) {
+  const list = el("dl", { class: "meta-list" });
+  for (const [label, value] of rows) {
+    if (value === null || value === undefined || value === "") continue;
+    list.append(el("dt", { text: String(label) }), el("dd", { text: displayValue(value) }));
+  }
+  return list;
+}
+
+let foldSequence = 0;
+
+function foldSection(label, entries) {
+  foldSequence += 1;
+  const id = `viewer-fold-${foldSequence}`;
+  const list = definitionList(entries);
+  list.id = id;
+  list.hidden = true;
+  const toggle = el("button", { class: "button small ghost advanced-toggle", type: "button", "aria-expanded": "false", "aria-controls": id }, [icon("chevron", "small"), `${label} (${entries.length})`]);
+  toggle.addEventListener("click", () => {
+    const open = list.hidden;
+    list.hidden = !open;
+    toggle.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    requestAnimationFrame(() => (open ? list : toggle).scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  });
+  return el("div", { class: "meta-fold" }, [toggle, list]);
+}
+
 function metaSection(item) {
+  const entries = extraEntries(item.extra_parameters);
+  const loraIndex = entries.findIndex(([key]) => LORA_KEYS.includes(String(key).toLowerCase()));
+  const lora = loraIndex >= 0 ? displayValue(entries[loraIndex][1]) : "";
+  const rest = loraIndex >= 0 ? entries.filter((_, index) => index !== loraIndex) : entries;
+  const sampling = rest.filter(([key]) => String(key).toLowerCase().startsWith(SAMPLING_PREFIX));
+  const others = rest.filter(([key]) => !String(key).toLowerCase().startsWith(SAMPLING_PREFIX));
+
   const rows = [
     ["Type", item.media_type === "video" ? "Video" : "Image"],
     ["Format", item.mime_type || ""],
@@ -390,31 +447,17 @@ function metaSection(item) {
   if (item.model_name) rows.push(["Model", item.model_name]);
   if (item.seed) rows.push(["Seed", String(item.seed)]);
   if (item.sampler) rows.push(["Sampler", item.sampler]);
+  if (lora) rows.push(["LoRA", lora]);
   if (item.steps !== null && item.steps !== undefined) rows.push(["Steps", String(item.steps)]);
   if (item.cfg_scale !== null && item.cfg_scale !== undefined) rows.push(["CFG scale", String(item.cfg_scale)]);
+  if (sampling.length && sampling.length <= INLINE_SAMPLING_LIMIT) rows.push(...sampling);
   if (item.file_name) rows.push(["Original file", item.file_name]);
   rows.push(["Added", formatDate(item.created_at)], ["Updated", formatDate(item.updated_at)], ["ID", `#${item.id}`]);
 
-  const list = el("dl", { class: "meta-list" });
-  for (const [label, value] of rows) {
-    if (!value) continue;
-    list.append(el("dt", { text: label }), el("dd", { text: String(value) }));
-  }
-
-  const extra = extraSection(item.extra_parameters);
-  return el("div", {}, [el("div", { class: "section-label", text: "Parameters" }), el("div", {}, [list, extra])]);
-}
-
-function extraSection(extra) {
-  if (!extra) return null;
-  const entries = typeof extra === "object" ? Object.entries(extra) : [["value", String(extra)]];
-  if (!entries.length) return null;
-  const list = el("dl", { class: "meta-list" });
-  for (const [key, value] of entries) {
-    if (value === null || value === undefined || value === "") continue;
-    list.append(el("dt", { text: String(key) }), el("dd", { text: String(value) }));
-  }
-  return el("div", {}, [el("div", { class: "section-label", text: "Extra parameters" }), list]);
+  const blocks = [definitionList(rows)];
+  if (sampling.length > INLINE_SAMPLING_LIMIT) blocks.push(foldSection("Sampling parameters", sampling));
+  if (others.length) blocks.push(foldSection("Extra parameters", others));
+  return el("div", {}, [el("div", { class: "section-label", text: "Parameters" }), el("div", { class: "meta-stack" }, blocks)]);
 }
 
 function relationSection(item) {

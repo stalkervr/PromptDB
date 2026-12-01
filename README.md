@@ -140,7 +140,7 @@ export PROMPTDB_USERNAME=admin PROMPTDB_PASSWORD_HASH='<хэш>'
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
 make run        # запуск на хосте без Docker (python start.py serve)
-make test       # 341 тестов backend (unittest)
+make test       # 342 тестов backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups
