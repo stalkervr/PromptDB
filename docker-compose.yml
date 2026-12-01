@@ -24,10 +24,14 @@ services:
       PROMPTDB_BASE_URL: ${PROMPTDB_BASE_URL:-}
       PROMPTDB_COOKIE_SECURE: ${PROMPTDB_COOKIE_SECURE:-false}
       PROMPTDB_AUTH_REALM: ${PROMPTDB_AUTH_REALM:-PromptDB}
+      # Empty on purpose. A fresh container serves one window until it is answered:
+      # the browser asks for the username, the password and whether one is needed at
+      # all, and the answers are stored in the library, so recreating the container
+      # does not change the login. The two variables below are for a start by script,
+      # where nobody is there to answer the window; they seed the user once, and the
+      # stored one wins from then on.
       PROMPTDB_USERNAME: ${PROMPTDB_USERNAME:-admin}
       PROMPTDB_PASSWORD_HASH: ${PROMPTDB_PASSWORD_HASH:-}
-      # Plain password instead of a hash; when both are empty the app generates a password
-      # on first start, keeps it in /data/admin-password.txt and prints it to the log.
       PROMPTDB_PASSWORD: ${PROMPTDB_PASSWORD:-}
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
       PROMPTDB_LOG_LEVEL: ${PROMPTDB_LOG_LEVEL:-info}

@@ -38,7 +38,11 @@ class DocumentationTests(unittest.TestCase):
 
     def test_documented_make_targets_exist(self) -> None:
         declared = _targets()
-        self.assertIn("hash-password", declared)
+        # The first-run window replaced the hash the operator had to generate by hand,
+        # so what the docs promise is a build, a start, and a way back into a library
+        # whose password was forgotten.
+        for target in ("build", "up", "password", "test"):
+            self.assertIn(target, declared)
         for document in MARKDOWN:
             used = set(re.findall(r"\bmake ([a-z][a-z-]+)", document.read_text(encoding="utf-8")))
             unknown = used - declared

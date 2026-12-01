@@ -39,7 +39,6 @@ TZ := $(or $(TZ),$(strip $(HOST_TZ)))
 # What the final message points at once the container is running.
 PORT := $(or $(PROMPTDB_PORT),8765)
 BIND := $(or $(PROMPTDB_BIND),127.0.0.1)
-ACCOUNT := $(or $(PROMPTDB_USERNAME),admin)
 
 export PROMPTDB_UID PROMPTDB_GID TZ
 
@@ -64,9 +63,8 @@ help:
 	@echo "  make backup      write a consistent snapshot into $(BACKUP_DIR)"
 	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
 	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
-	@echo "  make password    show the login password of the running instance"
+	@echo "  make password    write a new login password into the library (forgotten one)"
 	@echo "  make perms       chown $(DATA_DIR) and $(BACKUP_DIR) to $(CONTAINER_USER)"
-	@echo "  make hash-password  print a scrypt hash for PROMPTDB_PASSWORD_HASH"
 
 # The same folders the container mounts, so a host run opens the same library. Never
 # run both at once against one data directory.
@@ -90,15 +88,13 @@ build:
 up: dirs
 	$(COMPOSE) up -d
 	@echo ""
-	@echo "  open http://$(BIND):$(PORT)  — login: $(ACCOUNT)"
-	@echo "  password: $(DATA_DIR)/admin-password.txt (also printed by make logs)"
+	@echo "  open http://$(BIND):$(PORT)  — the first run asks for the account, the folders and the copy schedule"
 	@echo "  stop:     make down"
 
-# The generated password lives in the data directory; reading it beats digging through
-# the log, and it stays valid until PROMPTDB_PASSWORD_HASH says otherwise.
+# The browser window is the normal way in. This is the way back when its password is
+# forgotten: it writes a new one straight into the library the container mounts.
 password:
-	@test -f $(DATA_DIR)/admin-password.txt && cat $(DATA_DIR)/admin-password.txt || \
-		echo "no generated password in $(DATA_DIR) — it is set by PROMPTDB_PASSWORD or PROMPTDB_PASSWORD_HASH"
+	PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) $(PY) start.py reset-password
 
 down:
 	$(COMPOSE) down
@@ -146,9 +142,6 @@ restore-check:
 perms:
 	mkdir -p $(DATA_DIR) $(BACKUP_DIR)
 	chown -R $(CONTAINER_USER) $(DATA_DIR) $(BACKUP_DIR)
-
-hash-password:
-	cd backend && $(PY) -m app hash-password
 
 clean:
 	find . -name '__pycache__' -type d -prune -exec rm -rf {} +

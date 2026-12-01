@@ -46,7 +46,12 @@
 
 Публичны только `/api/health` и `/api/session`; всё остальное под `/api` требует
 аутентификации.
+Пока инстанс не настроен (в `users` нет строки), правила другие: доступны только
+`/api/health`, `/api/session` и `/api/setup`, остальные отвечают
+`409 setup_required`.
 | `GET /api/session` | `{authenticated, auth_enabled, username}` — публичный |
+| `GET /api/setup` | `{setup_required, version, suggestions}` — публичный; `suggestions` — текущие значения, с которых окно первоначальной настройки стартует |
+| `POST /api/setup` | ответы окна: `{username, password, password_confirm, auth_enabled, data_dir, backup_dir, backup_auto_enabled, backup_time, backup_keep, items_per_page, thumbnail_max_edge, host, port}` → сохранённые значения плюс `moved` и `listen.restart_required`. Публичный только пока инстанс не настроен; после — `409` |
 | `POST /api/login` | `{username, password}` → `{authenticated, username, cookie: true}` + `Set-Cookie`. Требует Basic-учётные данные в заголовке: эндпоинт меняет Basic на cookie-сессию |
 | `POST /api/logout` | сбрасывает cookie |
 | `GET /api/stats` | счётчики (в том числе `ungrouped` — материалы без группы) и объём хранилища |
@@ -65,6 +70,12 @@
 групп: `PUT` выставляет флаг `show_on_home` у перечисленных групп и снимает его
 у остальных. Неизвестный id или не список — `422`; проверка выполняется до
 записи, поэтому отклонённый запрос не меняет ни числа, ни группы.
+
+`POST /api/setup` проверяет все поля до первой записи — опечатка в последнем не оставляет
+сохранёнными первые двенадцать. Пароль не имеет ни минимальной длины, ни требований к
+составу (потолок 512 символов — дальше он не влезает в Basic-заголовок). `data_dir`
+переносит библиотеку на другой диск только пока она пуста, поэтому окно предлагается
+именно на первом запуске; `host` и `port` применяются после перезапуска.
 
 `GET /api/stats`:
 
