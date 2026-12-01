@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+
+
+log = logging.getLogger("promptdb.config")
 
 
 TRUTHY = {"1", "true", "yes", "on", "y"}
@@ -132,10 +136,30 @@ class Config:
         config.ensure_dirs()
         return config
 
-    def ensure_dirs(self) -> None:
-        self.database_path.parent.mkdir(parents=True, exist_ok=True)
-        for path in (self.data_dir, self.originals_dir, self.thumbnails_dir, self.previews_dir, self.uploads_dir):
-            path.mkdir(parents=True, exist_ok=True)
+    def ensure_dirs(self) -> list[tuple[Path, OSError]]:
+        """Create the storage tree and report the folders this process may not create.
+
+        The plain ``mkdir()`` used to raise straight out of ``from_env()``, so a data
+        directory owned by another uid — the normal result of a Docker bind mount — ended
+        the run in a traceback that named neither the owner nor the fix. Building the tree
+        is best effort: a command that really has to write decides whether the missing
+        folder is fatal, which is what ``cli.writable()`` is for.
+        """
+        problems: list[tuple[Path, OSError]] = []
+        for path in (
+            self.data_dir,
+            self.originals_dir,
+            self.thumbnails_dir,
+            self.previews_dir,
+            self.uploads_dir,
+            self.database_path.parent,
+        ):
+            try:
+                path.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                problems.append((path, exc))
+                log.warning("cannot create %s: %s", path, exc.strerror or exc)
+        return problems
 
     @property
     def max_upload_mb(self) -> int:

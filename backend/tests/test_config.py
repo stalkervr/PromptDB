@@ -143,6 +143,22 @@ class ValidationTests(EnvCase):
             self.env(PROMPTDB_ITEMS_PER_PAGE="0")
         self.assertFalse((self.home / "data").exists())
 
+    def test_a_directory_this_process_may_not_create_is_reported(self) -> None:
+        # A bind mount owned by another uid is the everyday case. from_env() has to hand
+        # back a usable Config so the CLI can print the fix instead of a traceback.
+        if os.geteuid() == 0:
+            self.skipTest("root ignores the read-only directory")
+        locked = self.home / "locked"
+        locked.mkdir(mode=0o500)
+        self.addCleanup(locked.chmod, 0o700)
+        with self.assertLogs("promptdb.config", level="WARNING") as logs:
+            config = self.env(PROMPTDB_DATA_DIR=str(locked / "library"))
+        self.assertFalse(config.data_dir.exists())
+        problems = config.ensure_dirs()
+        self.assertTrue(problems, "ensure_dirs() claimed it had created the tree")
+        self.assertEqual(problems[0][0], config.data_dir)
+        self.assertTrue(any(str(config.data_dir) in line for line in logs.output), logs.output)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

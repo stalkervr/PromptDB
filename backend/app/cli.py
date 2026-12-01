@@ -41,6 +41,13 @@ def main(argv: list[str]) -> int:
     # folder the first-run window picked, so every command opens the same one.
     config = setup.startup_config()
     setup_logging(config.log_level)
+    log = logging.getLogger("promptdb")
+
+    # Every subcommand opens the library, and ensure_dirs() only reports a directory this
+    # uid may not write instead of raising about it. Checking once here is what keeps
+    # `stats`, `previews` or `migrate` from dying inside SQLite, as serve() used to.
+    if not writable(config, log):
+        return 1
 
     if args.command == "serve":
         return serve(config)
@@ -133,14 +140,17 @@ def serve(config: Config) -> int:
 def writable(config: Config, log: logging.Logger) -> bool:
     """Say what is wrong before SQLite answers with ``unable to open database file``.
 
-    The usual cause is a data directory Docker created as root, or a container running as a
-    uid that does not own it — both are fixed with one variable, so the message says so.
+    The usual cause is a bind mount: Docker creates a missing host folder as root, or the
+    container runs as a uid that does not own it. Both are fixed by one command on the host
+    or one variable in ``.env``, and the process cannot see the host path from inside, so
+    the message names both fixes and the uid that is asking.
     """
     if os.access(config.data_dir, os.W_OK):
         return True
     log.error("the data directory %s is not writable by uid %s", config.data_dir, os.getuid())
+    log.error("in Docker that is the host folder mounted here — on the host: sudo chown -R %s:%s <data folder>", os.getuid(), os.getgid())
     log.error(
-        "fix it with `make perms`, or run the container as its owner: PROMPTDB_UID=%s PROMPTDB_GID=%s",
+        "or run the container as the owner of that folder: PROMPTDB_UID=%s PROMPTDB_GID=%s (`make perms` does both for a checkout started with make)",
         os.getuid(),
         os.getgid(),
     )

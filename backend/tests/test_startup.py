@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from app import cli
@@ -159,6 +160,31 @@ class StopTests(unittest.TestCase):
             self.assertEqual(cli.serve(self.config), 1)
         self.assertTrue(any("not writable" in line for line in logs.output), logs.output)
         self.assertTrue(any("PROMPTDB_UID" in line for line in logs.output), logs.output)
+
+
+class UnwritableLibraryTests(unittest.TestCase):
+    """A library this uid may not write is a configuration problem, not a crash."""
+
+    def setUp(self) -> None:
+        self.root = tempfile.TemporaryDirectory(prefix="promptdb-locked-")
+        self.addCleanup(self.root.cleanup)
+        self.data = Path(self.root.name) / "data"
+        self.data.mkdir(mode=0o500)  # Docker leaves a bind mount like this
+        self.addCleanup(self.data.chmod, 0o700)
+
+    def test_every_command_stops_with_the_hint(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root ignores the read-only directory")
+        overrides = {
+            "PROMPTDB_DATA_DIR": str(self.data),
+            "PROMPTDB_BACKUP_DIR": str(Path(self.root.name) / "backups"),
+        }
+        for command in ("serve", "migrate", "stats", "previews"):
+            with self.subTest(command=command):
+                with mock.patch.dict(os.environ, overrides), self.assertLogs("promptdb", level="ERROR") as logs:
+                    self.assertEqual(cli.main([command]), 1)
+                self.assertTrue(any("not writable" in line for line in logs.output), logs.output)
+                self.assertTrue(any("PROMPTDB_UID" in line for line in logs.output), logs.output)
 
 
 if __name__ == "__main__":  # pragma: no cover
