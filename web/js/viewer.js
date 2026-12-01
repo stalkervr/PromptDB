@@ -379,14 +379,19 @@ async function copyWorkflow(item) {
   }
 }
 
-// The reader wants the identity of a run first: model, seed, sampler, LoRA. The
-// custom save node and a ComfyUI graph put many more keys in extra_parameters than
-// anyone wants to scroll past, so LoRA moves up next to the sampler, sampling keys
-// stay inline while there are only a handful of them, and everything else folds
-// behind the same control the upload form uses.
+// The reader wants the identity of a run first: model, seed, sampler, scheduler,
+// LoRA. The custom save node and a ComfyUI graph put many more keys in
+// extra_parameters than anyone wants to scroll past, so the scheduler and the LoRA
+// move up next to the sampler, sampling keys stay inline while there are only a
+// handful of them, and everything else folds behind the same control the upload
+// form uses.
 const LORA_KEYS = ["lora", "loras", "lora_name", "lora_names"];
 const SAMPLING_PREFIX = "sampler.";
 const INLINE_SAMPLING_LIMIT = 4;
+// A run stores the scheduler under a name of its own choosing: a graph says
+// "scheduler", the save node says "sheduler_1". The leaf is matched on either
+// spelling instead of one exact word.
+const SCHEDULER_HINTS = ["schedu", "shedu"];
 
 function extraEntries(extra) {
   if (extra === null || extra === undefined || extra === "") return [];
@@ -408,6 +413,27 @@ function definitionList(rows) {
     list.append(el("dt", { text: String(label) }), el("dd", { text: displayValue(value) }));
   }
   return list;
+}
+
+function isSamplingKey(key) {
+  return String(key).toLowerCase().startsWith(SAMPLING_PREFIX);
+}
+
+function isSchedulerKey(key) {
+  const leaf = String(key).toLowerCase().split(".").pop();
+  return SCHEDULER_HINTS.some((hint) => leaf.includes(hint));
+}
+
+// One scheduler is simply "Scheduler"; a double sampling run names each of them so
+// the value can be read against the sampler it belongs to.
+function schedulerLabel(key, index, total) {
+  const digits = /\d+/.exec(String(key));
+  if (digits) return `Scheduler ${digits[0]}`;
+  return total === 1 ? "Scheduler" : `Scheduler ${index + 1}`;
+}
+
+function schedulerRows(entries) {
+  return entries.map(([key, value], index) => [schedulerLabel(key, index, entries.length), displayValue(value)]);
 }
 
 let foldSequence = 0;
@@ -434,8 +460,9 @@ function metaSection(item) {
   const loraIndex = entries.findIndex(([key]) => LORA_KEYS.includes(String(key).toLowerCase()));
   const lora = loraIndex >= 0 ? displayValue(entries[loraIndex][1]) : "";
   const rest = loraIndex >= 0 ? entries.filter((_, index) => index !== loraIndex) : entries;
-  const sampling = rest.filter(([key]) => String(key).toLowerCase().startsWith(SAMPLING_PREFIX));
-  const others = rest.filter(([key]) => !String(key).toLowerCase().startsWith(SAMPLING_PREFIX));
+  const schedulers = rest.filter(([key]) => isSchedulerKey(key));
+  const sampling = rest.filter(([key]) => isSamplingKey(key) && !isSchedulerKey(key));
+  const others = rest.filter(([key]) => !isSamplingKey(key) && !isSchedulerKey(key));
 
   const rows = [
     ["Type", item.media_type === "video" ? "Video" : "Image"],
@@ -447,6 +474,7 @@ function metaSection(item) {
   if (item.model_name) rows.push(["Model", item.model_name]);
   if (item.seed) rows.push(["Seed", String(item.seed)]);
   if (item.sampler) rows.push(["Sampler", item.sampler]);
+  rows.push(...schedulerRows(schedulers));
   if (lora) rows.push(["LoRA", lora]);
   if (item.steps !== null && item.steps !== undefined) rows.push(["Steps", String(item.steps)]);
   if (item.cfg_scale !== null && item.cfg_scale !== undefined) rows.push(["CFG scale", String(item.cfg_scale)]);

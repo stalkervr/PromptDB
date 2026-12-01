@@ -850,6 +850,18 @@ class ModuleContractTests(unittest.TestCase):
         self.assertIn("const INLINE_SAMPLING_LIMIT = 4;", viewer)
         self.assertIn('if (item.sampler) rows.push(["Sampler", item.sampler]);', viewer)
         self.assertIn('if (lora) rows.push(["LoRA", lora]);', viewer)
+        # A scheduler belongs to the run, not to the leftovers: a graph calls the key
+        # "scheduler" and the save node calls it "sheduler_1", so both spellings are
+        # hoisted between the sampler and the LoRA.
+        self.assertIn('const SCHEDULER_HINTS = ["schedu", "shedu"];', viewer)
+        self.assertIn("rows.push(...schedulerRows(schedulers));", viewer)
+        self.assertIn("const sampling = rest.filter(([key]) => isSamplingKey(key) && !isSchedulerKey(key));", viewer)
+        self.assertIn("const others = rest.filter(([key]) => !isSamplingKey(key) && !isSchedulerKey(key));", viewer)
+        sampler_at = viewer.index('rows.push(["Sampler", item.sampler]);')
+        scheduler_at = viewer.index("rows.push(...schedulerRows(schedulers));")
+        lora_at = viewer.index('rows.push(["LoRA", lora]);')
+        self.assertTrue(sampler_at < scheduler_at < lora_at, "the scheduler belongs next to the sampler")
+        self.assertIn("Scheduler ${digits[0]}", viewer)
         self.assertIn("if (sampling.length && sampling.length <= INLINE_SAMPLING_LIMIT) rows.push(...sampling);", viewer)
         self.assertIn('foldSection("Sampling parameters", sampling)', viewer)
         self.assertIn('foldSection("Extra parameters", others)', viewer)
