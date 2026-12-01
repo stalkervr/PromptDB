@@ -21,6 +21,8 @@ htmlcov/
 backups/
 # the live library moved aside by a restore (docs/BACKUP.md)
 data.before-restore.*/
+# the live library moved aside to try a clean first start
+data.old*/
 *.tar
 *.tar.gz
 *.zip
