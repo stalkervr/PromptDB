@@ -1,6 +1,6 @@
 /* Application boot: session, routing, filters, shortcuts (spec §3, §8, §10). */
 
-import { api, clearCredentials, hasStoredCredentials, onUnauthorized, setCredentials } from "./api.js";
+import { api, clearCredentials, hasStoredCredentials, onSetupRequired, onUnauthorized, setCredentials } from "./api.js";
 import { EVENTS, on } from "./bus.js";
 import { clear, debounce, el, formatBytes, icon } from "./dom.js";
 import * as feed from "./feed.js";
@@ -9,6 +9,7 @@ import * as panels from "./panels.js";
 import { currentRoute, navigate, onRoute } from "./router.js";
 import { loadSession, loadSettings, loadStats, state } from "./state.js";
 import { currentMode, nextMode } from "./theme.js";
+import { isSetupOpen, openSetup } from "./setup.js";
 import { notify } from "./toast.js";
 import { closeViewer, currentItemId, isViewerOpen, openViewer } from "./viewer.js";
 import { isUploadFormOpen, openUploadForm } from "./upload.js";
@@ -75,6 +76,12 @@ async function boot() {
 
 async function ensureSession() {
   const session = await loadSession();
+  if (session.setup_required) {
+    // An instance nobody has configured has no feed to show: the first-run window
+    // is the whole application at this point, and booting stops here.
+    openSetup();
+    return false;
+  }
   if (!session.auth_enabled || session.authenticated) return true;
   requireLogin(hasStoredCredentials() ? "The saved credentials were rejected by the server." : "");
   return false;
@@ -292,6 +299,9 @@ function wireControls() {
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       if (isModalOpen()) {
+        // The window that configures the instance cannot be dismissed: there is
+        // nothing behind it.
+        if (isSetupOpen()) return;
         closeTopModal();
         return;
       }
@@ -536,6 +546,9 @@ function wireBus() {
   on(EVENTS.dataChanged, () => refreshStats());
   onUnauthorized(() => {
     if (state.session && state.session.auth_enabled) requireLogin("Your session expired — sign in again.");
+  });
+  onSetupRequired(() => {
+    openSetup();
   });
 }
 

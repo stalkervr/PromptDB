@@ -645,18 +645,59 @@ class ModuleContractTests(unittest.TestCase):
         # The card is a real element now, so every builder has to pass its fields
         # as one block: loose children would end up painted on the wall itself.
         modules = self.modules()
-        joined = "\n".join(modules[name] for name in ("main.js", "panels.js", "upload.js", "viewer.js"))
+        joined = "\n".join(modules[name] for name in ("main.js", "panels.js", "upload.js", "viewer.js", "setup.js"))
         roots = (
             joined.count('{ class: "modal"')
             + joined.count('{ class: "modal ')
             + joined.count('{ class: "login"')
         )
         bodies = joined.count('class: "modal-body"') + joined.count('class: "modal-scroll')
-        self.assertEqual(10, roots)
+        self.assertEqual(11, roots)
         self.assertEqual(roots, bodies)
         # The cover of the group dialog joins the card, not the wall.
         self.assertIn("body.insertBefore(coverSection(), errorEl)", joined)
         self.assertNotIn("node.insertBefore(coverSection()", joined)
+
+    def test_the_first_run_window_answers_for_the_instance(self) -> None:
+        # An unconfigured instance serves one window and nothing else, so the shell
+        # has to open that window instead of an empty feed or a sign-in form it
+        # cannot satisfy. The fields are the ones POST /api/setup reads (spec §14).
+        modules = self.modules()
+        boot = modules["main.js"]
+        self.assertIn("session.setup_required", boot)
+        self.assertIn("openSetup()", boot)
+
+        # A window with nothing behind it must not be dismissed by Escape.
+        at = boot.index('if (event.key === "Escape")')
+        self.assertIn("isSetupOpen()", boot[at : at + 400])
+
+        window = modules["setup.js"]
+        sent = window[window.index("async function submitAnswers") :]
+        for field in (
+            "username",
+            "password",
+            "password_confirm",
+            "auth_enabled",
+            "data_dir",
+            "backup_dir",
+            "backup_auto_enabled",
+            "backup_time",
+            "backup_keep",
+            "items_per_page",
+            "thumbnail_max_edge",
+            "host",
+            "port",
+        ):
+            self.assertIn(field, sent, f"the window never sends {field}")
+        self.assertIn("api.saveSetup(values)", sent)
+        self.assertIn("api.setupStatus()", window, "the window starts from what the server suggests")
+        self.assertIn("dismissible: false", window)
+        self.assertIn('class: "modal setup"', window, "the window is framed like every other dialog")
+
+        css = (WEB_DIR / "styles" / "app.css").read_text(encoding="utf-8")
+        self.assertIn(".setup-body {", css)
+        # A time input is a control like any other: same radius, same height.
+        self.assertIn('.field input[type="time"],', css)
 
     def test_the_backdrop_belongs_to_the_chrome(self) -> None:
         # A neutral black scrim around a framed dialog reads like a screenshot of

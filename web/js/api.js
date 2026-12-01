@@ -20,10 +20,17 @@ function loadCredentials() {
 }
 
 let credentials = loadCredentials();
-const listeners = new Set();
+const unauthorized = new Set();
+const unconfigured = new Set();
 
 export function onUnauthorized(listener) {
-  listeners.add(listener);
+  unauthorized.add(listener);
+}
+
+// A 409 setup_required means the instance lost its settings — a restore of an older
+// copy, or a volume that was never answered. The window is the only way back.
+export function onSetupRequired(listener) {
+  unconfigured.add(listener);
 }
 
 export function setCredentials(username, password) {
@@ -89,7 +96,10 @@ async function request(method, path, { body, form, raw = false, signal } = {}) {
     const detail = data && data.error ? data.error : {};
     const message = detail.message || `Request failed with status ${response.status}`;
     if (response.status === 401) {
-      for (const listener of listeners) listener();
+      for (const listener of unauthorized) listener();
+    }
+    if (response.status === 409 && detail.code === "setup_required") {
+      for (const listener of unconfigured) listener();
     }
     throw new ApiError(message, { status: response.status, code: detail.code || "error" });
   }
@@ -104,6 +114,10 @@ export const api = {
   stats: () => request("GET", "/api/stats"),
   settings: () => request("GET", "/api/settings"),
   saveSettings: (values) => request("PUT", "/api/settings", { body: values }),
+
+  // The first-run window: what the instance suggests, and the answers themselves.
+  setupStatus: () => request("GET", "/api/setup"),
+  saveSetup: (values) => request("POST", "/api/setup", { body: values }),
 
   // A copy is one .tar.gz of the whole library, so the browser only ever names it.
   backups: () => request("GET", "/api/backups"),

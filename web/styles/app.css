@@ -752,6 +752,7 @@ a:hover { text-decoration: underline; }
 .field input[type="text"],
 .field input[type="number"],
 .field input[type="password"],
+.field input[type="time"],
 .field textarea,
 .field select {
   font: inherit;
@@ -1044,6 +1045,23 @@ body.modal-open .main-scroll { overflow: hidden; }
 }
 .login p { color: var(--text-muted); }
 .login form { display: grid; gap: 12px; }
+
+/* ------------------------------------------------------- first-run window */
+/* The window is a modal, so it gets the same wall and inset card as every other
+dialog; it is only wider, because a folder path has to be readable to be checked. */
+.setup { width: min(100%, 620px); }
+.setup-intro { color: var(--text-muted); }
+.setup-body { display: grid; gap: var(--gap); }
+.setup-form { display: grid; gap: 16px; }
+.setup-section { display: grid; gap: 10px; }
+.setup-section h3 {
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.setup .backup-schedule { margin-top: 2px; }
 
 /* --------------------------------------------------------------- upload form */
 .upload-modal { width: min(100%, 570px); }
