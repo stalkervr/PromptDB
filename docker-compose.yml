@@ -26,6 +26,9 @@ services:
       PROMPTDB_AUTH_REALM: ${PROMPTDB_AUTH_REALM:-PromptDB}
       PROMPTDB_USERNAME: ${PROMPTDB_USERNAME:-admin}
       PROMPTDB_PASSWORD_HASH: ${PROMPTDB_PASSWORD_HASH:-}
+      # Plain password instead of a hash; when both are empty the app generates a password
+      # on first start, keeps it in /data/admin-password.txt and prints it to the log.
+      PROMPTDB_PASSWORD: ${PROMPTDB_PASSWORD:-}
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
       PROMPTDB_LOG_LEVEL: ${PROMPTDB_LOG_LEVEL:-info}
       TZ: ${TZ:-UTC}
@@ -42,7 +45,10 @@ services:
       - ${PROMPTDB_BACKUP_HOST:-./backups}:/backups
       # To keep the library on a different disk, mount it over the defaults:
       # - /mnt/media/promptdb/originals:/data/originals
-    user: "${PROMPTDB_UID:-10001}:${PROMPTDB_GID:-10001}"
+    # 1000:1000 is the uid of a normal single-user Linux account, so a bare
+    # `docker compose up` can write the bind mounts it owns. `make` passes the caller's
+    # own id -u / id -g, which also covers the unusual ones.
+    user: "${PROMPTDB_UID:-1000}:${PROMPTDB_GID:-1000}"
     healthcheck:
       test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PROMPTDB_PORT','8765')+'/api/health', timeout=4)"]
       interval: 30s

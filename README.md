@@ -36,26 +36,39 @@ Self-hosted библиотека AI-промптов и медиа: Pinterest-п
 ```bash
 git clone https://github.com/stalkervr/PromptDB.git
 cd PromptDB
-cp .env.example .env
-docker compose up -d          # или: make up
-docker compose logs promptdb  # если пароль не задан — вот тут одноразовый пароль
+make build    # образ (можно пропустить: make up соберёт его сам)
+make up       # создаст каталоги и поднимет контейнер в фоне
 ```
+
+Никакой настройки это не требует, `.env` создавать не нужно. Значения по умолчанию:
+порт `8765` на `127.0.0.1`, данные в `./data`, копии в `./backups`, контейнер работает
+под тем же uid/gid, из-под которого запущен `make`, часовой пояс — хоста.
 
 Открыть <http://127.0.0.1:8765>. Логин — `PROMPTDB_USERNAME` (по умолчанию `admin`).
-
-Если `PROMPTDB_PASSWORD_HASH` пустой, приложение при старте генерирует одноразовый
-пароль и печатает его в лог контейнера. Чтобы задать свой:
+Пароль при первом старте генерируется, печатается в лог и хранится рядом с базой; он
+переживает перезапуск и пересоздание контейнера, пока вы не зададите свой:
 
 ```bash
-make hash-password                                  # запросит пароль, выведет scrypt-хэш
-# PROMPTDB_PASSWORD_HASH=<хэш>  — в .env
-docker compose up -d
+make logs                        # строка «no password configured — generated one …»
+make password                    # он же лежит в data/admin-password.txt (права 600)
 ```
 
-Копии библиотеки (Настройки → Backups) пишутся в контейнере в `/backups`, он
+Свой пароль — одна строка в `.env`: `PROMPTDB_PASSWORD_HASH=<хэш>` (хэш печатает
+`make hash-password`) или `PROMPTDB_PASSWORD=<пароль>`, который приложение хэширует
+само при старте.
+
+| что обычно меняют | переменная |
+| --- | --- |
+| библиотека на другом диске | `PROMPTDB_DATA_HOST`, `PROMPTDB_BACKUP_HOST` |
+| другой порт, доступ из сети | `PROMPTDB_PORT`, `PROMPTDB_BIND` |
+| свой пароль | `PROMPTDB_PASSWORD_HASH` или `PROMPTDB_PASSWORD` |
+| часовой пояс | `TZ` |
+
+Все переменные с комментариями — в `.env.example`; файл опциональный, каждая строка в
+нём закомментирована. `make config` создаёт из него `.env`, `make up` создаёт папки сам.
+Копии библиотеки (Настройки → Backups) пишутся в контейнере в `/backups`, который
 смонтирован из `./backups` на хосте (`PROMPTDB_BACKUP_HOST`) — иначе архивы исчезнут
-при пересоздании контейнера. `make perms` выставляет права и на `./data`, и на
-`./backups`.
+при пересоздании контейнера.
 
 Хотите наполнить библиотеку демо-материалом:
 
