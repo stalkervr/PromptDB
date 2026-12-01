@@ -3,50 +3,33 @@
 COMPOSE ?= docker compose
 PY ?= python3
 
-# docker-compose.yml reads .env for the host side of its mounts, so make follows the
-# same file: backup, restore and perms must never point at a different library than the
-# one the container is actually serving. The file is optional — every value below has a
-# default, so a fresh clone only needs `make build` and `make up`.
--include .env
+# There is no .env: docker-compose.yml states every value literally, including the two host
+# folders it mounts, so the pair is repeated here for the commands that work on the host —
+# dirs, backup, restore, previews, perms. They must stay the same pair as the volumes: of
+# docker-compose.yml, otherwise make would back up a different library than the one the
+# container is serving. A fresh clone only needs `make build` and `make up`.
+DATA_DIR ?= /mnt/data_2/PromptDB/data
+BACKUP_DIR ?= /mnt/data_2/PromptDB/backups
 
-ifeq ($(strip $(PROMPTDB_DATA_HOST)),)
-	DATA_DIR ?= ./data
-else
-	DATA_DIR ?= $(PROMPTDB_DATA_HOST)
-endif
-
-ifeq ($(strip $(PROMPTDB_BACKUP_HOST)),)
-	BACKUP_DIR ?= ./backups
-else
-	BACKUP_DIR ?= $(PROMPTDB_BACKUP_HOST)
-endif
-
-# The uid/gid the container runs as, the same pair docker-compose.yml publishes. A person
-# calling make is the owner of the folders it creates, so their own ids are the default;
-# a bare `docker compose up` falls back to 1000:1000, and the perms service in the stack
-# chowns the mounts to whichever of the two it is.
-PROMPTDB_UID := $(or $(PROMPTDB_UID),$(shell id -u))
-PROMPTDB_GID := $(or $(PROMPTDB_GID),$(shell id -g))
+# The uid/gid the container runs as — the same pair docker-compose.yml pins in `user:` and in
+# the perms service. A folder owned by somebody else is the usual reason a fresh start ends in
+# "the data directory … is not writable"; `make perms` hands the folders to this uid.
+PROMPTDB_UID ?= 1000
+PROMPTDB_GID ?= 1000
 CONTAINER_USER = $(PROMPTDB_UID):$(PROMPTDB_GID)
 
-# Dates in the interface and the hour of the daily copy are read in this zone, so take
-# the host's own rather than UTC.
-HOST_TZ = $(shell timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || true)
-TZ := $(or $(TZ),$(strip $(HOST_TZ)))
+# What the final message points at once the container is running, and what `make seed` fills.
+# Both mirror the published port of docker-compose.yml; change them together with its
+# `ports:` line.
+PORT ?= 8765
+BIND ?= 127.0.0.1
 
-# What the final message points at once the container is running.
-PORT := $(or $(PROMPTDB_PORT),8765)
-BIND := $(or $(PROMPTDB_BIND),127.0.0.1)
-
-export PROMPTDB_UID PROMPTDB_GID TZ
-
-.PHONY: help run config dirs build up password down restart logs ps test check js-check seed previews backup restore restore-check perms clean
+.PHONY: help run dirs build up password down restart logs ps test check js-check seed previews backup restore restore-check perms clean
 
 help:
 	@echo "PromptDB"
 	@echo ""
 	@echo "  make run         start the app on this host (python start.py serve)"
-	@echo "  make config      create .env from .env.example (optional; defaults are enough)"
 	@echo "  make dirs        create $(DATA_DIR) and $(BACKUP_DIR) on the host"
 	@echo "  make build       build the container image"
 	@echo "  make up          create the folders, then start the stack in the background"
@@ -68,9 +51,6 @@ help:
 # run both at once against one data directory.
 run:
 	PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) $(PY) start.py serve
-
-config:
-	@test -f .env && echo ".env already exists — not touching it" || cp .env.example .env
 
 # Compose creates a missing bind-mount source as root, which the container user then
 # cannot write into; creating the folders first avoids that.
@@ -114,10 +94,11 @@ js-check:
 
 check: test js-check
 
-# Seeds the instance behind PROMPTDB_PORT, so it fills the container rather than a
-# host checkout. make only reads PROMPTDB_PASSWORD from .env, so it is passed on here.
+# Seeds the instance behind PORT rather than a host checkout. The password is not stored
+# anywhere here: pass it on the command line, and use the username the first-run window
+# was answered with — `make seed PROMPTDB_PASSWORD='<пароль>'`.
 seed:
-	cd backend && PROMPTDB_USERNAME='$(or $(PROMPTDB_USERNAME),admin)' PROMPTDB_PASSWORD='$(PROMPTDB_PASSWORD)' $(PY) ../scripts/seed_demo.py $(SEED_ARGS)
+	cd backend && PROMPTDB_BASE_URL='http://$(BIND):$(PORT)' PROMPTDB_USERNAME='$(or $(PROMPTDB_USERNAME),admin)' PROMPTDB_PASSWORD='$(PROMPTDB_PASSWORD)' $(PY) ../scripts/seed_demo.py $(SEED_ARGS)
 
 previews:
 	cd backend && PROMPTDB_DATA_DIR=$(DATA_DIR) PROMPTDB_BACKUP_DIR=$(BACKUP_DIR) $(PY) -m app previews

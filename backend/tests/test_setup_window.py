@@ -242,8 +242,8 @@ class FixedFoldersTests(WindowCase):
                 response = self.post(self.answers(**answer))
                 self.assertEqual(response.status, 422, response.text)
                 message = response.json()["error"]["message"]
-                self.assertIn("PROMPTDB_BACKUP_HOST", message, "the fix has to be findable in the message")
-                self.assertIn("docker-compose.yml", message)
+                self.assertIn("docker-compose.yml", message, "the fix has to be findable in the message")
+                self.assertIn("volumes:", message, "the message has to name the lines that set the folders")
                 self.assertTrue(self.app.setup_required)
                 self.assertEqual(self.app.accounts.count(), 0, "a refused folder leaves the instance unconfigured")
 

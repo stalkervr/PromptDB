@@ -142,8 +142,8 @@ def writable(config: Config, log: logging.Logger) -> bool:
 
     The usual cause is a bind mount: Docker creates a missing host folder as root, or the
     container runs as a uid that does not own it. Both are fixed by one command on the host
-    or one variable in ``.env``, and the process cannot see the host path from inside, so
-    the message names both fixes and the uid that is asking.
+    or by the two mounted folders of ``docker-compose.yml``. The process cannot see the host
+    path from inside, so the message names both fixes and the uid that is asking.
     """
     if os.access(config.data_dir, os.W_OK):
         return True

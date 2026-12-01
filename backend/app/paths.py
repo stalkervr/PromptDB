@@ -71,7 +71,7 @@ def creation_problem(app, what: str, path: Path, exc: OSError) -> ValidationErro
             message += (
                 f" — uid {os.getuid()} may not create folders there. The folders this process writes to are: "
                 f"{', '.join(roots)}. In a container the disk is chosen on the host, by the mounted folders "
-                "(PROMPTDB_DATA_HOST / PROMPTDB_BACKUP_HOST), not here."
+                "of docker-compose.yml, not here."
             )
     return ValidationError(message)
 

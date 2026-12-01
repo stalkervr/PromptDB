@@ -1,11 +1,24 @@
 name: promptdb
 
+# Why there is no .env here. A first start used to mean: copy .env.example, edit the uid so
+# the container could write ./data, then build. The image carries the defaults, the perms
+# service below repairs the ownership of the bind mounts, and the browser asks for the
+# account on the first run, so the whole deployment is this file plus two commands:
+#
+#   docker compose build
+#   docker compose up -d
+#
+# Every value is written literally on purpose: there is no ${VAR:-default} to guess where a
+# setting came from, and no second file that can be in the wrong directory. The two host
+# paths under volumes: are the lines most people change — change them in BOTH services,
+# otherwise the perms service chowns folders the application never sees.
+
 services:
-  # Why this service exists: a bind mount keeps the owner it has on the host, so ./data
-  # and ./backups belong to whoever created them — their own uid, or root when compose
-  # invents a missing folder. The application container below is deliberately not root and
-  # cannot fix that, which used to end a fresh start in "Permission denied: /data/originals".
-  # This container runs as root for the one chown in docker/perms.sh and exits, so
+  # Why this service exists: a bind mount keeps the owner it has on the host, so the folders
+  # belong to whoever created them — their own uid, or root when compose invents a missing
+  # folder. The application container below is deliberately not root and cannot fix that,
+  # which used to end a fresh start in "Permission denied: /data/originals". This container
+  # runs as root for the one chown in docker/perms.sh and exits, so
   # `docker compose build` + `docker compose up` is enough on any host. It shows up in
   # `docker compose ps` as an exited service; PROMPTDB_CHOWN=false skips the chown.
   perms:
@@ -20,12 +33,17 @@ services:
     environment:
       PROMPTDB_DATA_DIR: /data
       PROMPTDB_BACKUP_DIR: /backups
-      PROMPTDB_UID: ${PROMPTDB_UID:-1000}
-      PROMPTDB_GID: ${PROMPTDB_GID:-1000}
-      PROMPTDB_CHOWN: ${PROMPTDB_CHOWN:-true}
+      # The pair must match `user:` of the promptdb service, because this is the owner the
+      # library is handed to.
+      PROMPTDB_UID: "1000"
+      PROMPTDB_GID: "1000"
+      PROMPTDB_CHOWN: "true"
     volumes:
-      - ${PROMPTDB_DATA_HOST:-./data}:/data
-      - ${PROMPTDB_BACKUP_HOST:-./backups}:/backups
+      # The host side of the library and of the copies. On this machine the data disk is
+      # mounted under /mnt; anywhere else these two lines are what to edit. The folders do
+      # not have to exist — compose creates them and the service above sets the owner.
+      - /mnt/data_2/PromptDB/data:/data
+      - /mnt/data_2/PromptDB/backups:/backups
 
   promptdb:
     build:
@@ -41,58 +59,54 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      # Loopback by default: put a reverse proxy (Caddy/nginx/Traefik) in front
-      # for HTTPS. Set PROMPTDB_BIND=0.0.0.0 to expose the port directly.
-      - "${PROMPTDB_BIND:-127.0.0.1}:${PROMPTDB_PORT:-8765}:${PROMPTDB_PORT:-8765}"
+      # Loopback by default: put a reverse proxy (Caddy/nginx/Traefik) in front for HTTPS,
+      # or change the leading address to 0.0.0.0 to expose the port directly.
+      - "127.0.0.1:8765:8765"
     environment:
+      # Inside the container the library and the copies are always /data and /backups; the
+      # host folders behind them are the volumes below. The image is not the place where a
+      # disk is chosen, so the first-run window shows these two paths instead of asking for
+      # them: PROMPTDB_FIXED_FOLDERS=1. Set it to "0" to be asked anyway — for example when a
+      # whole disk is mounted as /data and the subfolder should be picked in the browser.
       PROMPTDB_DATA_DIR: /data
-      # The window does not ask where the library and the copies live: the two volumes below
-      # are the answer, and a folder the browser was given would be a path in an image layer
-      # that is thrown away on the next recreate. Set PROMPTDB_FIXED_FOLDERS=0 in .env to be
-      # asked anyway — for example when a whole disk is mounted and a subfolder is chosen here.
-      PROMPTDB_FIXED_FOLDERS: ${PROMPTDB_FIXED_FOLDERS:-1}
-      PROMPTDB_HOST: 0.0.0.0
-      PROMPTDB_PORT: ${PROMPTDB_PORT:-8765}
-      PROMPTDB_MAX_UPLOAD_MB: ${PROMPTDB_MAX_UPLOAD_MB:-100}
-      PROMPTDB_ITEMS_PER_PAGE: ${PROMPTDB_ITEMS_PER_PAGE:-60}
-      PROMPTDB_THUMBNAIL_MAX_EDGE: ${PROMPTDB_THUMBNAIL_MAX_EDGE:-480}
-      PROMPTDB_BASE_URL: ${PROMPTDB_BASE_URL:-}
-      PROMPTDB_COOKIE_SECURE: ${PROMPTDB_COOKIE_SECURE:-false}
-      PROMPTDB_AUTH_REALM: ${PROMPTDB_AUTH_REALM:-PromptDB}
-      # Empty on purpose. A fresh container serves one window until it is answered:
-      # the browser asks for the username, the password and whether one is needed at
-      # all, and the answers are stored in the library, so recreating the container
-      # does not change the login. The two variables below are for a start by script,
-      # where nobody is there to answer the window; they seed the user once, and the
-      # stored one wins from then on.
-      PROMPTDB_USERNAME: ${PROMPTDB_USERNAME:-admin}
-      PROMPTDB_PASSWORD_HASH: ${PROMPTDB_PASSWORD_HASH:-}
-      PROMPTDB_PASSWORD: ${PROMPTDB_PASSWORD:-}
-      AUTH_ENABLED: ${AUTH_ENABLED:-true}
-      PROMPTDB_LOG_LEVEL: ${PROMPTDB_LOG_LEVEL:-info}
-      TZ: ${TZ:-UTC}
-      # Where the app writes its own copies (Settings → Backups). Fixed inside the
-      # image because the app refuses to keep archives under /data; the host folder
-      # that shows up here is PROMPTDB_BACKUP_HOST below.
       PROMPTDB_BACKUP_DIR: /backups
+      PROMPTDB_FIXED_FOLDERS: "1"
+      PROMPTDB_HOST: 0.0.0.0
+      PROMPTDB_PORT: "8765"
+      PROMPTDB_MAX_UPLOAD_MB: "100"
+      PROMPTDB_ITEMS_PER_PAGE: "60"
+      PROMPTDB_THUMBNAIL_MAX_EDGE: "480"
+      PROMPTDB_BASE_URL: ""
+      PROMPTDB_COOKIE_SECURE: "false"
+      PROMPTDB_AUTH_REALM: PromptDB
+      PROMPTDB_USERNAME: admin
+      AUTH_ENABLED: "true"
+      PROMPTDB_LOG_LEVEL: info
+      # Dates in the interface and the hour of the daily copy are read in this zone.
+      TZ: Asia/Novosibirsk
+      # Deliberately absent: a fresh container serves one window until it is answered — the
+      # browser asks for the username, the password and whether a password is needed at all,
+      # and the answers go into the library, so recreating the container does not change the
+      # login. For a start by script, where nobody is there to answer, one of these two can
+      # be set here; both are read only while the library has no user, and the stored account
+      # always wins afterwards:
+      #   PROMPTDB_PASSWORD: <plain password, hashed once at that start>
+      #   PROMPTDB_PASSWORD_HASH: <scrypt hash>
     volumes:
       # One directory holds everything: library.db, originals, thumbs, previews.
       # Swap in a named volume (promptdb-data:/data) if you prefer Docker to own it.
-      - ${PROMPTDB_DATA_HOST:-./data}:/data
-      # Settings → Backups writes here. Without this mount the archives live only
-      # inside the container and are gone as soon as it is recreated.
-      - ${PROMPTDB_BACKUP_HOST:-./backups}:/backups
-      # To keep the library on a different disk, mount it over the defaults:
-      # - /mnt/media/promptdb/originals:/data/originals
+      - /mnt/data_2/PromptDB/data:/data
+      # Settings → Backups writes here. Without this mount the archives live only inside the
+      # container and are gone as soon as it is recreated.
+      - /mnt/data_2/PromptDB/backups:/backups
     # 1000:1000 is the uid of a normal single-user Linux account and the account baked into
     # the image, so a bare `docker compose up` writes the bind mounts it owns; the service
-    # above makes sure they really are its own. `make` passes the caller's id -u / id -g,
-    # which also covers the unusual ones.
-    user: "${PROMPTDB_UID:-1000}:${PROMPTDB_GID:-1000}"
+    # above makes sure they really are its own. On a host where the owner has a different
+    # uid, change this line and the two ids in the perms service.
+    user: "1000:1000"
     healthcheck:
       test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PROMPTDB_PORT','8765')+'/api/health', timeout=4)"]
       interval: 30s
       timeout: 5s
       start_period: 15s
       retries: 3
-

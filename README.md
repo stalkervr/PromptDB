@@ -40,26 +40,31 @@ Self-hosted библиотека AI-промптов и медиа: Pinterest-п
 ```bash
 git clone https://github.com/stalkervr/PromptDB.git
 cd PromptDB
-mkdir -p data backups   # папки под библиотеку и копии
 docker compose build    # образ
 docker compose up -d    # старт в фоне (без -d — журнал на переднем плане, Ctrl+C остановит)
 ```
 
-Никакой настройки это не требует, `.env` создавать не нужно. Значения по умолчанию:
-порт `8765` на `127.0.0.1`, данные в `./data`, копии в `./backups`, контейнер под
-uid/gid `1000:1000`, часовой пояс `UTC`.
+Библиотека и копии лежат на хосте в `/mnt/data_2/PromptDB/data` и
+`/mnt/data_2/PromptDB/backups`: это две строки `volumes:` в `docker-compose.yml`, и это
+главное, что в файле меняют под свой диск. Менять их надо в обоих сервисах — иначе
+сервис `perms` будет перекрашивать папки, которые библиотека не видит. Папки можно не
+создавать: отсутствующие compose делает сам, а сервис `perms` перед стартом отдаёт их
+тому uid/gid, под которым работает приложение.
 
-Каталоги можно создать самому, а можно не создавать вовсе: отсутствующие на момент `up`
-папки compose делает от root, а bind-mount в любом случае приносит владельца хоста, —
-поэтому перед стартом библиотеки сервис `perms` отдаёт `./data` и `./backups` тому
-uid/gid, под которым работает приложение. Это одна `chown -R`, и только когда владелец
-действительно другой; в `docker compose ps` сервис виден как завершившийся — так и
-должно быть. Права не трогать: `PROMPTDB_CHOWN=false`. Свой uid/gid — `PROMPTDB_UID`
-и `PROMPTDB_GID` в `.env` (или `make`, который подставляет свои).
+Все остальные значения тоже записаны в `docker-compose.yml` буквально — без `.env` и без
+`${VAR:-default}`, чтобы не было второго файла, который мог лежать не рядом с
+compose-командой и молча перенести библиотеку в `./data` рядом с ней. По умолчанию: порт
+`8765` на `127.0.0.1`, контейнер под uid/gid `1000:1000`, часовой пояс
+`Asia/Novosibirsk`.
 
-Те же два шага короче через `make`: `make up` создаёт каталоги от своего пользователя,
-подставляет свой uid/gid и часовой пояс хоста, `make build`, `make ps`, `make logs` —
-сборка, состояние и журнал.
+`perms` в `docker compose ps` выглядит завершившимся сервисом — это и есть нормальный
+результат: одна `chown -R`, и только когда владелец действительно другой. Права не
+трогать: `PROMPTDB_CHOWN: "false"` в том же файле. Свой uid — строка `user:` и две
+строки `PROMPTDB_UID` / `PROMPTDB_GID` в сервисе `perms`.
+
+`make build`, `make up`, `make ps`, `make logs` — те же команды; `make up` перед стартом
+ещё и создаёт каталоги от своего пользователя, поэтому после клонирования достаточно
+одной `make up`.
 
 Открыть <http://127.0.0.1:8765>. Первый запуск — окно первоначальной настройки:
 имя пользователя, пароль (любой длины и сложности, есть повтор), спрашивать ли пароль
@@ -70,8 +75,8 @@ uid/gid, под которым работает приложение. Это о�
 больше ничего и не отдаёт.
 
 Папки библиотеки и копий в окне только показываются — в контейнере это `/data` и
-`/backups`, а настоящий каталог выбирают на хосте, в `.env`: `PROMPTDB_DATA_HOST` и
-`PROMPTDB_BACKUP_HOST`. Просить об этом незачем: путь, введённый в окне контейнера,
+/backups`, а настоящий каталог выбирают на хосте, в `volumes:` того же
+`docker-compose.yml`. Просить об этом незачем: путь, введённый в окне контейнера,
 указал бы на каталог внутри образа, который исчезает при пересоздании контейнера. Без
 Docker те же два поля можно ввести — приложение перенесёт туда библиотеку, пока она
 пустая.
@@ -82,30 +87,29 @@ Docker те же два поля можно ввести — приложени�
 
 | что обычно меняют | переменная |
 | --- | --- |
-| библиотека на другом диске | `PROMPTDB_DATA_HOST`, `PROMPTDB_BACKUP_HOST` |
-| другой порт, доступ из сети | `PROMPTDB_PORT`, `PROMPTDB_BIND` |
-| свой пароль | `PROMPTDB_PASSWORD_HASH` или `PROMPTDB_PASSWORD` |
-| часовой пояс | `TZ` |
+| библиотека и копии на другом диске | две строки `volumes:` в `docker-compose.yml` |
+| другой порт, доступ из сети | строка `ports:` в `docker-compose.yml` |
+| часовой пояс | `TZ` в `docker-compose.yml` |
+| не спрашивать папку при первом запуске | `PROMPTDB_FIXED_FOLDERS` в `docker-compose.yml` |
+| свой пароль | окно первого запуска, потом `make password` |
 
-Все переменные с комментариями — в `.env.example`; файл опциональный, каждая строка в
-нём закомментирована. `make config` создаёт из него `.env`, `make up` создаёт папки сам.
-Копии библиотеки (Настройки → Backups) пишутся в контейнере в `/backups`, который
-смонтирован из `./backups` на хосте (`PROMPTDB_BACKUP_HOST`) — иначе архивы исчезнут
-при пересоздании контейнера.
+Каждое значение в `docker-compose.yml` подписано комментарием. Копии библиотеки
+(Настройки → Backups) пишутся в контейнере в `/backups`, который смонтирован из
+хост-каталога той же секции — иначе архивы исчезнут при пересоздании контейнера.
 
 Хотите наполнить библиотеку демо-материалом:
 
 ```bash
-make seed PROMPTDB_PASSWORD='<пароль>'   # демо-материал в instance (порт из .env)
+make seed PROMPTDB_PASSWORD='<пароль>'   # демо-материал в тот же инстанс (порт — из ports:)
 make seed SEED_ARGS="--count 6"          # сколько файлов сгенерировать
 ```
 
-Данные лежат в `./data` (настраивается через `PROMPTDB_DATA_HOST`): `library.db`,
+Данные лежат в одном каталоге (в Docker — то, что смонтировано в `/data`): `library.db`,
 `originals/`, `thumbs/`, `previews/`, `uploads/`. Это единственный каталог, который
-нужно резервировать — см. [docs/BACKUP.md](docs/BACKUP.md). Оба хост-каталога
-объявляются в `.env`, и `make backup`, `make restore`, `make perms`, `make dirs`
-читают пути оттуда же, так что библиотека на отдельном диске (`/mnt/...`) не
-заставляет переписывать команды — см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+нужно резервировать — см. [docs/BACKUP.md](docs/BACKUP.md). Хост-каталоги объявлены в
+`docker-compose.yml`, а `Makefile` повторяет их в `DATA_DIR` и `BACKUP_DIR`, поэтому
+`make backup`, `make restore`, `make perms`, `make dirs` попадают в те же папки, что
+видит контейнер; тест сверяет оба файла — см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Установка без Docker
 
@@ -142,7 +146,8 @@ pip install -r backend/requirements.txt
 ## Конфигурация
 
 Все переменные окружения читаются в `backend/app/config.py`; полный список с
-комментариями — [.env.example](.env.example).
+комментариями — `docker-compose.yml` (для контейнера) и таблица ниже (для запуска на
+хосте).
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
@@ -159,10 +164,11 @@ pip install -r backend/requirements.txt
 | `PROMPTDB_COOKIE_SECURE` | `false` | `true` за HTTPS — cookie только по TLS |
 | `PROMPTDB_FFMPEG_PATH`, `PROMPTDB_FFPROBE_PATH` | `ffmpeg`, `ffprobe` | пути к бинарникам |
 | `PROMPTDB_BACKUP_DIR` | `./backups` | каталог копий по умолчанию; переопределяется в Настройки → Backups |
+| `PROMPTDB_FIXED_FOLDERS` | в контейнере `true`, на хосте `false` | папки заданы деплоем: окно показывает `/data` и `/backups`, а не спрашивает их |
 | `PROMPTDB_LOG_LEVEL` | `info` | `debug` / `info` / `warning` / `error` |
 
-`PROMPTDB_BIND`, `PROMPTDB_DATA_HOST`, `PROMPTDB_BACKUP_HOST`, `PROMPTDB_UID`,
-`PROMPTDB_GID`, `PROMPTDB_CHOWN` относятся к compose, а `PROMPTDB_BACKUP_KEEP` — к
+`PROMPTDB_BIND`, `PROMPTDB_UID`, `PROMPTDB_GID`, `PROMPTDB_CHOWN` относятся к compose и
+записаны прямо в `docker-compose.yml`, а не берутся из `.env`; `PROMPTDB_BACKUP_KEEP` — к
 `scripts/backup.sh`. `PROMPTDB_BACKUP_DIR`
 читает и приложение: это каталог по умолчанию, сохранённая в Настройках папка важнее.
 

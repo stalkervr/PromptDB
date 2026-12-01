@@ -80,8 +80,8 @@
 `data_dir` и `backup_dir` необязательны: без них остаются текущие. Когда раскладка объявила
 папки фиксированными (`PROMPTDB_FIXED_FOLDERS`, а в контейнере и так — это смонтированные
 каталоги), ответ, который пытается перенести одну из них, получает `422` с указанием, где её
-менять: `PROMPTDB_DATA_HOST` / `PROMPTDB_BACKUP_HOST` в `docker-compose.yml` или
-`PROMPTDB_DATA_DIR` / `PROMPTDB_BACKUP_DIR` на хосте.
+менять: в `volumes:` внутри `docker-compose.yml` или через `PROMPTDB_DATA_DIR` /
+`PROMPTDB_BACKUP_DIR` на хосте.
 
 `GET /api/stats`:
 

@@ -117,6 +117,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 16 | Группы на главной | видимость групп настраивается в Настройках, материалы без группы — в плитке «No group» | `feat(home): let Settings decide which groups reach the home page` | ✅ |
 | 17 | Окно первоначальной настройки | аккаунт и настройки инстанса в `users` / `app_config`, первое окно в браузере, перенос библиотеки на другой диск, `reset-password` вместо генерируемого пароля | `feat(setup): …`, `fix(auth): keep the password a restart used to throw away` | ✅ |
 | 18 | Деплой без настройки | `start.py` в корне и чистая остановка по Ctrl+C, `docker compose build` → `docker compose up` без `.env`, healthcheck проходит до ответа окна | `feat(deploy): two commands from a clone to a running library` | ✅ |
+| 19 | Настройки в одном файле | `.env` и `.env.example` убраны, каждое значение — литерал в `docker-compose.yml`, хост-каталоги библиотек и копий смонтированы в обоих сервисах, `Makefile` повторяет ту же пару | `refactor(deploy): keep every setting in one compose file` | ✅ |
 
 Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
 шаблонах не генерируются атрибуты `style=""`, динамические размеры задаются
@@ -149,7 +150,7 @@ FTS5, экранирование `%`/`_`, не-латиница, некорре�
 `style=""`, каждый вызов `api.…` существует, а `accept` выбора файла совпадает со
 списком форматов сервера. Именно эта проверка нашла потерянный `api.tag()`.
 
-`backend/tests/test_deployment.py` (9 тестов) выполняет сами скрипты против реальной
+`backend/tests/test_deployment.py` (17 тестов) выполняет сами скрипты против реальной
 библиотеки: `backup.sh` делает снимок работающей БД (online backup API) и проверяет
 `integrity_check`, архив содержит `library.db`, `manifest.json`, оригиналы и миниатюры;
 после стирания каталога `restore.sh` восстанавливает материалы, и открытое заново
@@ -190,13 +191,13 @@ Docker-сборка проверяется пользователем
 | Серверная пагинация | `limit`/`offset`, `total`, `has_more` | `test_feed_edges.py` |
 | Инструкция по резервному копированию | `docs/BACKUP.md`, `scripts/backup.sh`, `scripts/restore.sh` | `test_deployment.py` (настоящий backup → restore) |
 | Запуск через Docker Compose | `Dockerfile`, `docker-compose.yml`, `Makefile` | контракт образа и переменных в `test_deployment.py`; сборка — в среде с Docker |
-| Конфигурация в `.env` | `.env.example` → `app/config.py` | `test_config.py`, контракт переменных в `test_deployment.py` |
-| Данные сохраняются после перезапуска контейнера | bind-mount `PROMPTDB_DATA_HOST:/data` | контракт compose + `test_deployment.py` |
+| Конфигурация в одном файле | значения записаны буквально в `docker-compose.yml` → `app/config.py` | `test_config.py`, контракт compose в `test_deployment.py` |
+| Данные сохраняются после перезапуска контейнера | bind-mount `/mnt/data_2/PromptDB/data:/data` | контракт compose + `test_deployment.py` |
 
-Итог: 18 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
--s tests -t .` — 397 тестов, все зелёные.
+Итог: 19 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
+-s tests -t .` — 398 тестов, все зелёные.
 
-Этапы 12–18 появились уже после спецификации: их просил заказчик по ходу работы, и
+Этапы 12–19 появились уже после спецификации: их просил заказчик по ходу работы, и
 каждый закрыт тестами — `test_setup_window.py`, `test_setup_location.py` и
 `test_accounts.py` держат окно первоначальной настройки (409 до ответа, перенос
 библиотеки, приоритет сохранённого аккаунта над переменными окружения),
@@ -223,8 +224,22 @@ SQLite и для всех команд (`cli.writable()`), и в стек доб
 папки
 фиксированными (`PROMPTDB_FIXED_FOLDERS=1` в `Dockerfile` и `docker-compose.yml`; без явной
 строки значение определяет сам `paths.in_container()`), и окно показывает `/data` и
-`/backups` как есть, рядом — где их менять на самом деле (`PROMPTDB_DATA_HOST` /
-`PROMPTDB_BACKUP_HOST` в `.env`). Ответ, присланный API-клиентом и пытающийся перенести
+`/backups` как есть, рядом — где их менять на самом деле (две строки `volumes:` в
+`docker-compose.yml`). Ответ, присланный API-клиентом и пытающийся перенести
 библиотеку, получает тот же отказ (`setup._refuse_moved_folder`). Держат это
 `FixedFoldersTests` в `test_setup_window.py`, тест переменной в `test_config.py`,
 подсказка в `test_backups.py` и контракт образа в `test_deployment.py`.
+
+Третья половина той же истории — сам `.env`. Он пережил и окно первоначальной настройки, и
+сервис `perms`, и в итоге начал терять настройки: две переменные хост-каталогов из файла,
+который лежал не рядом с тем `docker-compose.yml`, откуда
+запустили compose, просто не применялись, и библиотека молча создавалась в `./data` рядом с
+compose-файлом. Найти это по логу невозможно — контейнер отрабатывает штатно. Поэтому
+файла настроек больше нет: `docker-compose.yml` записывает каждое значение буквально,
+без подстановок из окружения, и монтирует `/data` и `/backups` из каталогов диска
+в обоих сервисах — и `perms`, чтобы тот не перекрашивал папки, которых библиотека не
+видит. `Makefile` повторяет ту же пару в `DATA_DIR` и `BACKUP_DIR`, и расхождение двух
+файлов ловит `test_make_and_compose_agree_on_the_host_folders`, а отсутствие
+интерполяции и возвращение `.env.example` — `test_the_stack_is_configured_in_one_file`.
+Тексты отказа (`paths.creation_problem`, `setup._refuse_moved_folder`, подсказка окна)
+отправляют теперь в `volumes:` вместо несуществующих переменных.

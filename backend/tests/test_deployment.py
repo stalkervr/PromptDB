@@ -158,10 +158,9 @@ class ComposeContractTests(unittest.TestCase):
     def test_compose_only_sets_settings_the_app_understands(self) -> None:
         supported = set(re.findall(r'_env(?:_int|_bool|_path)?\("([A-Z_]+)"', (ROOT / "backend/app/config.py").read_text(encoding="utf-8")))
         self.assertIn("PROMPTDB_PORT", supported)
-        for name in ("docker-compose.yml", ".env.example"):
-            used = set(re.findall(r"\b(PROMPTDB_[A-Z_]+|AUTH_ENABLED)\b", (ROOT / name).read_text(encoding="utf-8")))
-            unknown = used - supported - HOST_ONLY_VARS
-            self.assertEqual(unknown, set(), f"{name} mentions settings the app never reads: {sorted(unknown)}")
+        used = set(re.findall(r"\b(PROMPTDB_[A-Z_]+|AUTH_ENABLED)\b", (ROOT / "docker-compose.yml").read_text(encoding="utf-8")))
+        unknown = used - supported - HOST_ONLY_VARS
+        self.assertEqual(unknown, set(), f"docker-compose.yml mentions settings the app never reads: {sorted(unknown)}")
 
     def test_dockerfile_starts_the_server_and_health_checks_a_public_route(self) -> None:
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
@@ -177,12 +176,21 @@ class ComposeContractTests(unittest.TestCase):
 
     def test_make_and_compose_agree_on_the_host_folders(self) -> None:
         # The library may live on another disk, but backup/restore/perms must still
-        # point at the copy the container is serving: make reads the same .env that
-        # compose interpolates, and creates the folders before Docker does (as root).
+        # point at the copy the container is serving. Nothing interpolates an .env any
+        # more, so the same pair of folders is written in two files — and the agreement
+        # between them is what this check holds. make also creates the folders before
+        # Docker does (as root).
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        pairs = re.findall(r"^\s*- (/[^:\s]+):(/data|/backups)$", compose, re.MULTILINE)
+        mounted = {container: host for host, container in pairs}
+        self.assertEqual(sorted(mounted), ["/backups", "/data"], "both folders have to be mounted")
+        # Both services mount them: the perms service would otherwise chown folders the
+        # library never sees.
+        self.assertEqual([host for host, container in pairs if container == "/data"], [mounted["/data"], mounted["/data"]])
+
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertIn("-include .env", make)
-        self.assertIn("DATA_DIR ?= $(PROMPTDB_DATA_HOST)", make)
-        self.assertIn("BACKUP_DIR ?= $(PROMPTDB_BACKUP_HOST)", make)
+        self.assertIn(f"DATA_DIR ?= {mounted['/data']}", make, "make must work with the library the container mounts")
+        self.assertIn(f"BACKUP_DIR ?= {mounted['/backups']}", make, "make must copy the archives the container writes")
         self.assertIn("chown -R $(CONTAINER_USER)", make)
         self.assertIn("mkdir -p $(DATA_DIR) $(BACKUP_DIR)", make)
 
@@ -207,7 +215,7 @@ class ComposeContractTests(unittest.TestCase):
 
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("PROMPTDB_BACKUP_DIR: /backups", compose)
-        self.assertIn("${PROMPTDB_BACKUP_HOST:-./backups}:/backups", compose)
+        self.assertRegex(compose, r"(?m)^\s*- \S+:/backups$", "the archives have to live on the host, not in the image")
 
     def test_the_container_does_not_ask_for_folders_it_cannot_create(self) -> None:
         # A folder typed into the first-run window of a container is a folder inside the
@@ -217,26 +225,37 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("PROMPTDB_FIXED_FOLDERS=1", dockerfile)
 
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-        self.assertIn("PROMPTDB_FIXED_FOLDERS: ${PROMPTDB_FIXED_FOLDERS:-1}", compose)
-        # compose interpolates .env, so an operator who really wants to choose a subfolder
-        # inside a mounted disk can undo the declaration without rebuilding the image.
-        self.assertIn("${PROMPTDB_DATA_HOST:-./data}:/data", compose)
+        self.assertIn('PROMPTDB_FIXED_FOLDERS: "1"', compose)
+        # The disk is chosen by a mounted folder, written literally rather than defaulted
+        # from a file that may not be where compose is running.
+        self.assertRegex(compose, r"(?m)^\s*- /[^:\s]+:/data$", "the library folder is a bind mount")
 
-    def test_a_fresh_clone_needs_no_configuration(self) -> None:
-        # The first start used to mean: copy .env, edit the uid/gid so the container can
-        # write ./data, hash a password by hand. Two commands have to be enough, so the
-        # pieces that made it work are pinned here.
-        example = (ROOT / ".env.example").read_text(encoding="utf-8")
-        active = [line for line in example.splitlines() if line.strip() and not line.startswith("#")]
-        self.assertEqual(active, [], ".env.example is a list of options, not a form to fill in")
-
-        make = (ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertIn("$(shell id -u)", make, "make must run the container as the caller, not as 10001")
-        self.assertIn("up: dirs", make, "the folders must exist before Docker creates them as root")
-        self.assertIn("$(or $(TZ)", make, "the instance should use the host's timezone, not UTC")
+    def test_the_stack_is_configured_in_one_file(self) -> None:
+        # There used to be a second file: copy .env.example, edit it, and hope compose is
+        # run from the directory that holds it. A .env in another directory silently falls
+        # back to ./data next to the compose file, which is how a library ends up on the
+        # wrong disk. So the file is gone and nothing is interpolated any more: what the
+        # stack runs with is what this file says.
+        self.assertFalse((ROOT / ".env.example").exists(), "the compose file is the only place settings live")
 
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-        self.assertIn("${PROMPTDB_UID:-1000}", compose, "a bare docker compose up must be able to write ./data")
+        live = [line for line in compose.splitlines() if not line.lstrip().startswith("#")]
+        self.assertNotIn("${", "\n".join(live), "an interpolated default hides where a value came from")
+
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        for stale in ("-include .env", ".env.example", "make config"):
+            self.assertNotIn(stale, make)
+
+    def test_a_fresh_clone_needs_no_configuration(self) -> None:
+        # Two commands have to be enough: build, then up. No password to hash by hand (the
+        # first-run window asks for it), no uid to edit so the container can write the
+        # folders, no folder to create before Docker invents them as root.
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("$(COMPOSE) build", make)
+        self.assertIn("$(COMPOSE) up -d", make)
+        self.assertIn("up: dirs", make, "the folders must exist before Docker creates them as root")
+        self.assertIn("TZ: Asia/", (ROOT / "docker-compose.yml").read_text(encoding="utf-8"), "the daily copy needs a zone to be read in")
+        self.assertIn('user: "1000:1000"', (ROOT / "docker-compose.yml").read_text(encoding="utf-8"), "a bare docker compose up must be able to write the folders it mounts")
 
     def test_the_bind_mounts_are_owned_by_the_uid_the_app_runs_as(self) -> None:
         # A fresh clone used to end in "Permission denied: /data/originals": a bind mount
