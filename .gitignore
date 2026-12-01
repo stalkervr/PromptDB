@@ -33,3 +33,12 @@ data.before-restore.*/
 
 # Local git dir used by the sandboxed dev environment (see README "Sandbox note")
 .git-alt/
+
+# Design references and screenshots kept on the author's disk, not in the library
+design-presets/
+panel-bag/
+modal-scr/
+ui-bag/
+
+# A ComfyUI custom node used as a metadata sample; not part of this app
+img_node/

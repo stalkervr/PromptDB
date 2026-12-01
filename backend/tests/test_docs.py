@@ -24,6 +24,7 @@ def _targets() -> set[str]:
 class DocumentationTests(unittest.TestCase):
     def test_markdown_files_are_present(self) -> None:
         self.assertTrue((ROOT / "README.md").is_file())
+        self.assertTrue((ROOT / "LICENSE").is_file(), "a public repository ships a license")
         for name in ("PLAN.md", "ARCHITECTURE.md", "API.md", "DEPLOYMENT.md", "BACKUP.md"):
             self.assertTrue((ROOT / "docs" / name).is_file(), f"docs/{name} is missing")
 
