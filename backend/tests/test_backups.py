@@ -327,7 +327,9 @@ class BackupScheduleTests(LibraryTestCase):
         self.client.put("/api/backups/settings", {"auto_time": "23:30"})
         self.assertIsNone(backups.due(self.app, datetime(2026, 11, 30, 23, 29)))
         self.assertEqual(backups.due(self.app, datetime(2026, 11, 30, 23, 30)), date(2026, 11, 30))
-        self.assertEqual(self.client.json("GET", "/api/backups")["next_run"], "2026-11-30")
+        # next_run answers for the running clock: today while the moment is still
+        # ahead of it, and today as a pending copy once the moment has passed.
+        self.assertEqual(self.client.json("GET", "/api/backups")["next_run"], date.today().isoformat())
 
     def test_the_schedule_can_be_turned_off(self) -> None:
         self.client.put("/api/backups/settings", {"auto_enabled": False})
