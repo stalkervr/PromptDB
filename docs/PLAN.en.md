@@ -151,7 +151,7 @@ sprite icon is declared in `index.html`, no module prints `style=""`, every `api
 exists, and the file picker's `accept` matches the server's list of formats. This is the check
 that found the lost `api.tag()`.
 
-`backend/tests/test_deployment.py` (19 tests) runs the scripts themselves against a real
+`backend/tests/test_deployment.py` (18 tests) runs the scripts themselves against a real
 library: `backup.sh` snapshots a running database (the online backup API) and checks
 `integrity_check`, the archive contains `library.db`, `manifest.json`, the originals and the
 thumbnails; after wiping the folder, `restore.sh` brings back the materials, and an

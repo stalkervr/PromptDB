@@ -44,3 +44,9 @@ ui-bag/
 
 # A ComfyUI custom node used as a metadata sample; not part of this app
 img_node/
+
+# Working notes for the next agent session: local handoff, not part of the delivery
+HANDOFF.md
+
+# The line the owner types into a fresh session to get the context back
+info.txt
