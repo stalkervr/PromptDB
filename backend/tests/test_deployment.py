@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -174,25 +175,78 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("/data", compose)
         self.assertIn("PROMPTDB_DATA_DIR: /data", compose)
 
-    def test_make_and_compose_agree_on_the_host_folders(self) -> None:
-        # The library may live on another disk, but backup/restore/perms must still
-        # point at the copy the container is serving. Nothing interpolates an .env any
-        # more, so the same pair of folders is written in two files — and the agreement
-        # between them is what this check holds. make also creates the folders before
-        # Docker does (as root).
+    def test_make_reads_the_host_folders_from_the_compose_file(self) -> None:
+        # The library may live on another disk, but backup/restore/perms must still point
+        # at the copy the container is serving. The compose file is the only place the two
+        # host paths are written down; the Makefile asks scripts/compose-folders.py for
+        # them, so there is no second copy that can drift to another disk. make also
+        # creates the folders before Docker does (as root).
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         pairs = re.findall(r"^\s*- (/[^:\s]+):(/data|/backups)$", compose, re.MULTILINE)
         mounted = {container: host for host, container in pairs}
         self.assertEqual(sorted(mounted), ["/backups", "/data"], "both folders have to be mounted")
-        # Both services mount them: the perms service would otherwise chown folders the
-        # library never sees.
-        self.assertEqual([host for host, container in pairs if container == "/data"], [mounted["/data"], mounted["/data"]])
+        # One pair of lines for the whole stack: written twice, the two services end up with
+        # two different folders, and perms repairs a folder the library never sees.
+        self.assertEqual(len(pairs), 2, "each folder is chosen in exactly one place")
 
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertIn(f"DATA_DIR ?= {mounted['/data']}", make, "make must work with the library the container mounts")
-        self.assertIn(f"BACKUP_DIR ?= {mounted['/backups']}", make, "make must copy the archives the container writes")
+        self.assertIn("scripts/compose-folders.py", make, "make must ask the compose file where the library is")
+        self.assertIn("DATA_DIR ?= $(word 1,$(COMPOSE_FOLDERS))", make)
+        self.assertIn("BACKUP_DIR ?= $(word 2,$(COMPOSE_FOLDERS))", make)
+        self.assertNotIn("/mnt/data_2", make, "a host folder written in two files is a folder that can drift")
         self.assertIn("chown -R $(CONTAINER_USER)", make)
         self.assertIn("mkdir -p $(DATA_DIR) $(BACKUP_DIR)", make)
+
+        printed = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/compose-folders.py")],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+            check=True,
+        ).stdout.split()
+        self.assertEqual(printed, [mounted["/data"], mounted["/backups"]], "make must get the mounted folders, not a guess")
+
+    def test_both_services_take_the_folders_from_one_declaration(self) -> None:
+        # The perms service exists to fix the ownership of the folders the application
+        # mounts, so the two services have to be given the same pair. The file declares the
+        # pair once under an anchor and merges it into both services; merging is what keeps
+        # "change the disk" a one-place edit rather than a hunt for two lists.
+        compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("x-folders: &folders", compose, "the folders are declared once, in an anchor")
+        live = [line for line in compose.splitlines() if not line.lstrip().startswith("#")]
+        self.assertEqual(sum("<<: *folders" in line for line in live), 2, "both services have to merge that declaration")
+
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML is needed to resolve the merge key")
+        declared = yaml.safe_load(compose)
+        for service in ("perms", "promptdb"):
+            self.assertEqual(
+                declared["services"][service]["volumes"],
+                declared["x-folders"]["volumes"],
+                f"{service} must mount the folders the file declares",
+            )
+
+    def test_a_named_volume_is_reported_rather_than_guessed(self) -> None:
+        # Mounting a named volume is a legitimate reading of the compose file, and then
+        # the host commands have no folder to work with. Silence here is what turns into a
+        # "backup succeeded" line about an empty directory.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "docker-compose.yml"
+            path.write_text(
+                "services:\n  promptdb:\n    volumes:\n      - promptdb-data:/data\n      - /srv/copies:/backups\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scripts/compose-folders.py"), "--file", str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("/data", result.stderr)
+        self.assertIn("not mounted from a host folder", result.stderr)
 
     def test_pillow_reaches_the_interpreter_that_runs_the_app(self) -> None:
         # Pillow is optional at import time, so a broken install does not stop the

@@ -110,9 +110,10 @@ make perms                        # chown каталогов под uid/gid, п�
 
 ```bash
 # docker-compose.yml — здесь выбираются папки; в браузере по-прежнему /data и /backups
-#   volumes:
-#     - /mnt/data_2/PromptDB/data:/data
-#     - /mnt/data_2/PromptDB/backups:/backups
+#   x-folders: &folders
+#     volumes:
+#       - /mnt/data_2/PromptDB/data:/data
+#       - /mnt/data_2/PromptDB/backups:/backups
 docker compose up -d              # не restart: папки назначаются при пересоздании контейнера
 ```
 
@@ -123,28 +124,44 @@ compose-файл без этой строки ведёт себя так же.
 
 ### Библиотека на отдельном диске
 
-Хост-каталоги объявлены один раз — в `volumes:` обоих сервисов `docker-compose.yml`:
+Хост-каталоги объявлены один раз — в блоке `x-folders:` файла `docker-compose.yml`, а оба
+сервиса берут его целиком:
 
 ```yaml
-    volumes:
-      - /mnt/data_2/PromptDB/data:/data
-      - /mnt/data_2/PromptDB/backups:/backups
+x-folders: &folders
+  volumes:
+    - /mnt/data_2/PromptDB/data:/data
+    - /mnt/data_2/PromptDB/backups:/backups
+
+services:
+  perms:
+    <<: *folders          # перекрашивает ровно то, что смонтировано ниже
+  promptdb:
+    <<: *folders
 ```
 
-`Makefile` повторяет ту же пару в `DATA_DIR` и `BACKUP_DIR`, поэтому `make backup`,
-`make restore`, `make previews` и `make perms` попадают в те же папки, что видит
-контейнер; расхождение ловит тест `test_make_and_compose_agree_on_the_host_folders`.
-Меняя диск, правьте оба файла — четыре строки в compose и две в `Makefile`.
+Второго места, где эти пути записаны, нет: `Makefile` не держит свою пару каталогов, а
+спрашивает её у compose-файла — `scripts/compose-folders.py` печатает хост-стороны
+`/data` и `/backups`, и `make backup`, `make restore`, `make previews`, `make dirs` и
+`make perms` работают с ними. Поэтому `make` физически не может резервировать библиотеку,
+которую контейнер не отдаёт. Меняя диск, правьте две строки в `x-folders:` — сервисы
+заберут их сами, и `perms` не окажется с чужой папкой. Держат это
+`test_make_reads_the_host_folders_from_the_compose_file` и
+`test_both_services_take_the_folders_from_one_declaration`; стек с
+именованным volume (`promptdb-data:/data`) скрипт назовёт явно, и тогда пути передают
+вручную: `make backup DATA_DIR=/path BACKUP_DIR=/path`.
 
 ```bash
 mkdir -p /mnt/data_2/PromptDB/data /mnt/data_2/PromptDB/backups
 docker compose down && docker compose up -d   # или make up: папки он создаёт сам
 ```
 
-Проверить, что библиотека действительно на своём диске, можно прямо из контейнера:
+Проверить, что библиотека действительно на своём диске, можно и со стороны хоста, и прямо
+из контейнера:
 
 ```bash
-docker compose config | grep -A3 volumes      # что compose прочитал
+python3 scripts/compose-folders.py               # какие папки возьмёт make
+docker compose config | grep -A3 volumes          # что compose прочитал
 docker inspect promptdb --format '{{json .Mounts}}'   # чем контейнер смонтирован на самом деле
 docker compose exec promptdb python -c "import os; print(sorted(os.listdir('/data')), os.access('/backups', os.W_OK))"
 ```

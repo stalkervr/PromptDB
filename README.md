@@ -45,11 +45,11 @@ docker compose up -d    # старт в фоне (без -d — журнал н�
 ```
 
 Библиотека и копии лежат на хосте в `/mnt/data_2/PromptDB/data` и
-`/mnt/data_2/PromptDB/backups`: это две строки `volumes:` в `docker-compose.yml`, и это
-главное, что в файле меняют под свой диск. Менять их надо в обоих сервисах — иначе
-сервис `perms` будет перекрашивать папки, которые библиотека не видит. Папки можно не
-создавать: отсутствующие compose делает сам, а сервис `perms` перед стартом отдаёт их
-тому uid/gid, под которым работает приложение.
+`/mnt/data_2/PromptDB/backups`. Эти две строки записаны в `docker-compose.yml` один раз —
+в блоке `x-folders:`, из которого оба сервиса берут папки через `<<: *folders`. Это главное,
+что в файле меняют под свой диск, и правится оно в одном месте: сервис `perms` перекрашивает
+ровно те папки, которые видит библиотека. Создавать их не нужно: отсутствующие compose делает
+сам, а `perms` перед стартом отдаёт их тому uid/gid, под которым работает приложение.
 
 Все остальные значения тоже записаны в `docker-compose.yml` буквально — без `.env` и без
 `${VAR:-default}`, чтобы не было второго файла, который мог лежать не рядом с
@@ -107,9 +107,10 @@ make seed SEED_ARGS="--count 6"          # сколько файлов сген�
 Данные лежат в одном каталоге (в Docker — то, что смонтировано в `/data`): `library.db`,
 `originals/`, `thumbs/`, `previews/`, `uploads/`. Это единственный каталог, который
 нужно резервировать — см. [docs/BACKUP.md](docs/BACKUP.md). Хост-каталоги объявлены в
-`docker-compose.yml`, а `Makefile` повторяет их в `DATA_DIR` и `BACKUP_DIR`, поэтому
-`make backup`, `make restore`, `make perms`, `make dirs` попадают в те же папки, что
-видит контейнер; тест сверяет оба файла — см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+`volumes:` обоих сервисов `docker-compose.yml` — это единственное место, где они записаны.
+`make backup`, `make restore`, `make perms` и `make dirs` читают те же строки через
+`scripts/compose-folders.py`, поэтому попадают в те же папки, что видит контейнер;
+расхождение двух файлов невозможно — см. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Установка без Docker
 
@@ -134,6 +135,9 @@ pip install -r backend/requirements.txt
 пути (`./data`, `./backups`, `./web`) работают из любого каталога. Тот же результат
 дает `make run`. Внутри `backend/` по-прежнему работает старая форма:
 `python3 -m app serve` (нужен `PYTHONPATH=..`).
+
+`make run` берёт каталоги из `volumes:` в `docker-compose.yml`, то есть с диска. Локальная
+библиотека рядом с репозиторием — `make run DATA_DIR=./data BACKUP_DIR=./backups`.
 
 Останавливается приложение обычным `Ctrl+C` (или `SIGTERM`): приложение пишет
 `signal 2 received, shutting down`, закрывает сокет, поток планировщика копий и

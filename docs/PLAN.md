@@ -118,6 +118,7 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 17 | Окно первоначальной настройки | аккаунт и настройки инстанса в `users` / `app_config`, первое окно в браузере, перенос библиотеки на другой диск, `reset-password` вместо генерируемого пароля | `feat(setup): …`, `fix(auth): keep the password a restart used to throw away` | ✅ |
 | 18 | Деплой без настройки | `start.py` в корне и чистая остановка по Ctrl+C, `docker compose build` → `docker compose up` без `.env`, healthcheck проходит до ответа окна | `feat(deploy): two commands from a clone to a running library` | ✅ |
 | 19 | Настройки в одном файле | `.env` и `.env.example` убраны, каждое значение — литерал в `docker-compose.yml`, хост-каталоги библиотек и копий смонтированы в обоих сервисах, `Makefile` повторяет ту же пару | `refactor(deploy): keep every setting in one compose file` | ✅ |
+| 20 | Один источник пути | хост-каталоги записаны в одном месте файла — блок `x-folders:`, который оба сервиса забирают через `<<: *folders`; `scripts/compose-folders.py` печатает их для `make dirs/backup/restore/previews/perms`, в `Makefile` своего пути больше нет | `refactor(deploy): read the host folders out of the compose file` | ✅ |
 
 Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
 шаблонах не генерируются атрибуты `style=""`, динамические размеры задаются
@@ -150,7 +151,7 @@ FTS5, экранирование `%`/`_`, не-латиница, некорре�
 `style=""`, каждый вызов `api.…` существует, а `accept` выбора файла совпадает со
 списком форматов сервера. Именно эта проверка нашла потерянный `api.tag()`.
 
-`backend/tests/test_deployment.py` (17 тестов) выполняет сами скрипты против реальной
+`backend/tests/test_deployment.py` (19 тестов) выполняет сами скрипты против реальной
 библиотеки: `backup.sh` делает снимок работающей БД (online backup API) и проверяет
 `integrity_check`, архив содержит `library.db`, `manifest.json`, оригиналы и миниатюры;
 после стирания каталога `restore.sh` восстанавливает материалы, и открытое заново
@@ -191,11 +192,11 @@ Docker-сборка проверяется пользователем
 | Серверная пагинация | `limit`/`offset`, `total`, `has_more` | `test_feed_edges.py` |
 | Инструкция по резервному копированию | `docs/BACKUP.md`, `scripts/backup.sh`, `scripts/restore.sh` | `test_deployment.py` (настоящий backup → restore) |
 | Запуск через Docker Compose | `Dockerfile`, `docker-compose.yml`, `Makefile` | контракт образа и переменных в `test_deployment.py`; сборка — в среде с Docker |
-| Конфигурация в одном файле | значения записаны буквально в `docker-compose.yml` → `app/config.py` | `test_config.py`, контракт compose в `test_deployment.py` |
+| Конфигурация в одном файле | значения записаны буквально в `docker-compose.yml` → `app/config.py`, хост-каталоги читаются из `volumes:` скриптом `scripts/compose-folders.py` | `test_config.py`, контракт compose в `test_deployment.py` |
 | Данные сохраняются после перезапуска контейнера | bind-mount `/mnt/data_2/PromptDB/data:/data` | контракт compose + `test_deployment.py` |
 
-Итог: 19 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
--s tests -t .` — 398 тестов, все зелёные.
+Итог: 20 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
+-s tests -t .` — 400 тестов, все зелёные.
 
 Этапы 12–19 появились уже после спецификации: их просил заказчик по ходу работы, и
 каждый закрыт тестами — `test_setup_window.py`, `test_setup_location.py` и
@@ -238,8 +239,16 @@ compose-файлом. Найти это по логу невозможно — �
 файла настроек больше нет: `docker-compose.yml` записывает каждое значение буквально,
 без подстановок из окружения, и монтирует `/data` и `/backups` из каталогов диска
 в обоих сервисах — и `perms`, чтобы тот не перекрашивал папки, которых библиотека не
-видит. `Makefile` повторяет ту же пару в `DATA_DIR` и `BACKUP_DIR`, и расхождение двух
-файлов ловит `test_make_and_compose_agree_on_the_host_folders`, а отсутствие
-интерполяции и возвращение `.env.example` — `test_the_stack_is_configured_in_one_file`.
+видит. Ту же ошибку повторял и `Makefile` со своей парой `DATA_DIR`/`BACKUP_DIR`: две
+записи одного пути — это путь, который может разойтись, и `make backup` тогда снимает
+библиотеку, которую контейнер не отдаёт. Поэтому хост-каталоги теперь записаны в одном
+месте: `scripts/compose-folders.py` читает `volumes:` и печатает обе папки, `make` берёт их
+оттуда, а `test_make_reads_the_host_folders_from_the_compose_file` сверяет вывод скрипта с
+тем, что реально смонтировано. Тот же фокус повторён внутри самого файла: пара списков
+`volumes:` в двух сервисах — те же две записи одного пути, поэтому каталоги объявлены блоком
+`x-folders:`, а оба сервиса забирают его через `<<: *folders`; `perms` физически не может
+остаться с папкой, которой библиотека не видит. Стек с именованным volume папку на хосте не называет —
+скрипт говорит об этом прямо, и пути передают вручную. Отсутствие интерполяции и
+возвращение `.env.example` ловит `test_the_stack_is_configured_in_one_file`.
 Тексты отказа (`paths.creation_problem`, `setup._refuse_moved_folder`, подсказка окна)
 отправляют теперь в `volumes:` вместо несуществующих переменных.

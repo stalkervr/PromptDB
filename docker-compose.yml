@@ -9,9 +9,21 @@ name: promptdb
 #   docker compose up -d
 #
 # Every value is written literally on purpose: there is no ${VAR:-default} to guess where a
-# setting came from, and no second file that can be in the wrong directory. The two host
-# paths under volumes: are the lines most people change — change them in BOTH services,
-# otherwise the perms service chowns folders the application never sees.
+# setting came from, and no second file that can be in the wrong directory.
+
+# Why the folders live in an anchor of their own. The library folder and the copy folder have
+# to be the same two folders in both services: the perms service below repairs the ownership
+# of exactly what the application mounts, so two lists would drift and it would chown a
+# folder nothing reads. The x-folders block is therefore the only place a disk is chosen —
+# both services take it through "<<: *folders", and scripts/compose-folders.py reads the same
+# two lines for the host commands (make dirs, backup, restore, previews, perms).
+x-folders: &folders
+  volumes:
+    # The folders do not have to exist on the host: compose creates them and the perms
+    # service sets their owner. A named volume (promptdb-data:/data) is equally valid, in
+    # which case the host commands are given their paths by hand.
+    - /mnt/data_2/PromptDB/data:/data
+    - /mnt/data_2/PromptDB/backups:/backups
 
 services:
   # Why this service exists: a bind mount keeps the owner it has on the host, so the folders
@@ -38,12 +50,8 @@ services:
       PROMPTDB_UID: "1000"
       PROMPTDB_GID: "1000"
       PROMPTDB_CHOWN: "true"
-    volumes:
-      # The host side of the library and of the copies. On this machine the data disk is
-      # mounted under /mnt; anywhere else these two lines are what to edit. The folders do
-      # not have to exist — compose creates them and the service above sets the owner.
-      - /mnt/data_2/PromptDB/data:/data
-      - /mnt/data_2/PromptDB/backups:/backups
+    # The host side of the library and of the copies, taken from the anchor above.
+    <<: *folders
 
   promptdb:
     build:
@@ -64,7 +72,8 @@ services:
       - "127.0.0.1:8765:8765"
     environment:
       # Inside the container the library and the copies are always /data and /backups; the
-      # host folders behind them are the volumes below. The image is not the place where a
+      # host folders behind them are the x-folders block at the top of this file. The image
+      # is not the place where a
       # disk is chosen, so the first-run window shows these two paths instead of asking for
       # them: PROMPTDB_FIXED_FOLDERS=1. Set it to "0" to be asked anyway — for example when a
       # whole disk is mounted as /data and the subfolder should be picked in the browser.
@@ -92,13 +101,9 @@ services:
       # always wins afterwards:
       #   PROMPTDB_PASSWORD: <plain password, hashed once at that start>
       #   PROMPTDB_PASSWORD_HASH: <scrypt hash>
-    volumes:
-      # One directory holds everything: library.db, originals, thumbs, previews.
-      # Swap in a named volume (promptdb-data:/data) if you prefer Docker to own it.
-      - /mnt/data_2/PromptDB/data:/data
-      # Settings → Backups writes here. Without this mount the archives live only inside the
-      # container and are gone as soon as it is recreated.
-      - /mnt/data_2/PromptDB/backups:/backups
+    # library.db, originals, thumbs and previews come from /data; Settings → Backups writes
+    # into /backups, so without these mounts the copies die with the container.
+    <<: *folders
     # 1000:1000 is the uid of a normal single-user Linux account and the account baked into
     # the image, so a bare `docker compose up` writes the bind mounts it owns; the service
     # above makes sure they really are its own. On a host where the owner has a different
