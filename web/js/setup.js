@@ -124,7 +124,7 @@ function build(suggested) {
         // path is unreachable unless it is mounted, and the operator has to hear that here
         // rather than from a Permission denied.
         text: foldersFixed
-          ? "These folders are set by the deployment, not here: in Docker they are the two mounted folders of docker-compose.yml, on the host PROMPTDB_DATA_DIR / PROMPTDB_BACKUP_DIR. Change them there and restart — the library keeps its settings."
+          ? "These folders are set by the deployment, not here: in Docker they are the two folders of the x-folders: block in docker-compose.yml, on the host PROMPTDB_DATA_DIR / PROMPTDB_BACKUP_DIR. Change them there and restart — the library keeps its settings."
           : "Changing the data folder moves the library there — only while it is empty, which is why this is offered now." +
             (roots
               ? ` This process writes to: ${roots}. In a container the disk is chosen on the host, by the mounted folders, so a path outside them cannot be created here — and a folder that is not mounted is gone when the container is recreated.`

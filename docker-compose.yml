@@ -1,9 +1,9 @@
 name: promptdb
 
 # Why there is no .env here. A first start used to mean: copy .env.example, edit the uid so
-# the container could write ./data, then build. The image carries the defaults, the perms
-# service below repairs the ownership of the bind mounts, and the browser asks for the
-# account on the first run, so the whole deployment is this file plus two commands:
+# the container could write ./data, then build. The image carries the defaults, the folders are
+# declared once at the top of this file, and the browser asks for the account on the first run,
+# so the whole deployment is this file plus two commands:
 #
 #   docker compose build
 #   docker compose up -d
@@ -11,48 +11,23 @@ name: promptdb
 # Every value is written literally on purpose: there is no ${VAR:-default} to guess where a
 # setting came from, and no second file that can be in the wrong directory.
 
-# Why the folders live in an anchor of their own. The library folder and the copy folder have
-# to be the same two folders in both services: the perms service below repairs the ownership
-# of exactly what the application mounts, so two lists would drift and it would chown a
-# folder nothing reads. The x-folders block is therefore the only place a disk is chosen —
-# both services take it through "<<: *folders", and scripts/compose-folders.py reads the same
-# two lines for the host commands (make dirs, backup, restore, previews, perms).
+# Why the folders live in an anchor at the top of the file. Choosing a disk is the edit people
+# make most often, and it has to be one edit: the same two lines are what the service below
+# mounts (through "<<: *folders") and what scripts/compose-folders.py prints for the host
+# commands (make dirs, backup, restore, previews, perms). Read in two places, the two readers
+# can end up on different folders — and a copy of a library the container never serves is a
+# copy that reports no error.
 x-folders: &folders
   volumes:
-    # The folders do not have to exist on the host: compose creates them and the perms
-    # service sets their owner. A named volume (promptdb-data:/data) is equally valid, in
-    # which case the host commands are given their paths by hand.
+    # Create these two folders before the first start (make dirs), or chown them afterwards:
+    # a folder compose invents for a missing mount belongs to root, while the application below
+    # deliberately is not root, and it reports an unwritable folder instead of fixing it. A
+    # named volume (promptdb-data:/data) is equally valid; then the host commands are given
+    # their paths by hand.
     - /mnt/data_2/PromptDB/data:/data
     - /mnt/data_2/PromptDB/backups:/backups
 
 services:
-  # Why this service exists: a bind mount keeps the owner it has on the host, so the folders
-  # belong to whoever created them — their own uid, or root when compose invents a missing
-  # folder. The application container below is deliberately not root and cannot fix that,
-  # which used to end a fresh start in "Permission denied: /data/originals". This container
-  # runs as root for the one chown in docker/perms.sh and exits, so
-  # `docker compose build` + `docker compose up` is enough on any host. It shows up in
-  # `docker compose ps` as an exited service; PROMPTDB_CHOWN=false skips the chown.
-  perms:
-    build:
-      context: .
-    image: promptdb:1.0.0
-    entrypoint: ["/app/docker/perms.sh"]
-    user: root
-    restart: "no"
-    security_opt:
-      - no-new-privileges:true
-    environment:
-      PROMPTDB_DATA_DIR: /data
-      PROMPTDB_BACKUP_DIR: /backups
-      # The pair must match `user:` of the promptdb service, because this is the owner the
-      # library is handed to.
-      PROMPTDB_UID: "1000"
-      PROMPTDB_GID: "1000"
-      PROMPTDB_CHOWN: "true"
-    # The host side of the library and of the copies, taken from the anchor above.
-    <<: *folders
-
   promptdb:
     build:
       context: .
@@ -60,10 +35,6 @@ services:
     container_name: promptdb
     restart: unless-stopped
     init: true
-    depends_on:
-      # The folders must belong to this container's uid before SQLite is opened.
-      perms:
-        condition: service_completed_successfully
     security_opt:
       - no-new-privileges:true
     ports:
@@ -104,10 +75,13 @@ services:
     # library.db, originals, thumbs and previews come from /data; Settings → Backups writes
     # into /backups, so without these mounts the copies die with the container.
     <<: *folders
-    # 1000:1000 is the uid of a normal single-user Linux account and the account baked into
-    # the image, so a bare `docker compose up` writes the bind mounts it owns; the service
-    # above makes sure they really are its own. On a host where the owner has a different
-    # uid, change this line and the two ids in the perms service.
+    # 1000:1000 is the uid of a normal single-user Linux account and the account baked into the
+    # image, so the folders you created yourself are already the folders this container can
+    # write. When they belong to somebody else, say because compose invented them, the fix is
+    # one command on the host: make perms, or the same thing inside the stack —
+    #   docker compose run --rm --user root --entrypoint /app/docker/perms.sh promptdb
+    # When the folders belong to another uid, change this line and pass that uid to the same
+    # command: PROMPTDB_UID=… PROMPTDB_GID=… make perms.
     user: "1000:1000"
     healthcheck:
       test: ["CMD", "python3", "-c", "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PROMPTDB_PORT','8765')+'/api/health', timeout=4)"]

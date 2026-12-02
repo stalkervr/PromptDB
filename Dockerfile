@@ -42,10 +42,12 @@ RUN set -eux; \
 
 COPY backend/ /app/backend/
 COPY web/ /app/web/
-# docker compose runs this as root in a container that exists only for the chown, before
-# the library starts: a bind mount brings the owner it has on the host, and the
-# application container is not root. See the perms service in docker-compose.yml. The
-# chmod is a separate step so the build does not depend on a BuildKit-only COPY flag.
+# A bind mount brings the owner it has on the host, and the application container is not
+# root, so a folder that belongs to somebody else is not writable. Nothing repairs that
+# automatically; this is the by-hand version, kept in the image so it can be run against
+# the very folders the stack mounts:
+#   docker compose run --rm --user root --entrypoint /app/docker/perms.sh promptdb
+# The chmod is a separate step so the build does not depend on a BuildKit-only COPY flag.
 COPY docker/perms.sh /app/docker/perms.sh
 RUN chmod 0755 /app/docker/perms.sh
 

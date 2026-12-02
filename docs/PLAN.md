@@ -118,7 +118,8 @@ HTML экранируется на клиенте (`textContent`); `X-Content-Ty
 | 17 | Окно первоначальной настройки | аккаунт и настройки инстанса в `users` / `app_config`, первое окно в браузере, перенос библиотеки на другой диск, `reset-password` вместо генерируемого пароля | `feat(setup): …`, `fix(auth): keep the password a restart used to throw away` | ✅ |
 | 18 | Деплой без настройки | `start.py` в корне и чистая остановка по Ctrl+C, `docker compose build` → `docker compose up` без `.env`, healthcheck проходит до ответа окна | `feat(deploy): two commands from a clone to a running library` | ✅ |
 | 19 | Настройки в одном файле | `.env` и `.env.example` убраны, каждое значение — литерал в `docker-compose.yml`, хост-каталоги библиотек и копий смонтированы в обоих сервисах, `Makefile` повторяет ту же пару | `refactor(deploy): keep every setting in one compose file` | ✅ |
-| 20 | Один источник пути | хост-каталоги записаны в одном месте файла — блок `x-folders:`, который оба сервиса забирают через `<<: *folders`; `scripts/compose-folders.py` печатает их для `make dirs/backup/restore/previews/perms`, в `Makefile` своего пути больше нет | `refactor(deploy): read the host folders out of the compose file` | ✅ |
+| 20 | Один источник пути | хост-каталоги записаны в одном месте файла — блок `x-folders:`, который контейнер монтирует через `<<: *folders`; `scripts/compose-folders.py` печатает их для `make dirs/backup/restore/previews/perms`, в `Makefile` своего пути больше нет | `refactor(deploy): read the host folders out of the compose file` | ✅ |
+| 21 | Один контейнер | сервис `perms` из стека убран: каталоги создаёт оператор (`make dirs`), владельца меняет он же — `make perms` или `docker compose run --rm --user root --entrypoint /app/docker/perms.sh promptdb` | `refactor(deploy): leave the folder ownership to the operator` | ✅ |
 
 Правило фронта (важно для CSP `style-src 'self'` без `'unsafe-inline'`): в
 шаблонах не генерируются атрибуты `style=""`, динамические размеры задаются
@@ -192,7 +193,7 @@ Docker-сборка проверяется пользователем
 | Серверная пагинация | `limit`/`offset`, `total`, `has_more` | `test_feed_edges.py` |
 | Инструкция по резервному копированию | `docs/BACKUP.md`, `scripts/backup.sh`, `scripts/restore.sh` | `test_deployment.py` (настоящий backup → restore) |
 | Запуск через Docker Compose | `Dockerfile`, `docker-compose.yml`, `Makefile` | контракт образа и переменных в `test_deployment.py`; сборка — в среде с Docker |
-| Конфигурация в одном файле | значения записаны буквально в `docker-compose.yml` → `app/config.py`, хост-каталоги читаются из `volumes:` скриптом `scripts/compose-folders.py` | `test_config.py`, контракт compose в `test_deployment.py` |
+| Конфигурация в одном файле | значения записаны буквально в `docker-compose.yml` → `app/config.py`, хост-каталоги читаются из блока `x-folders:` скриптом `scripts/compose-folders.py` | `test_config.py`, контракт compose в `test_deployment.py` |
 | Данные сохраняются после перезапуска контейнера | bind-mount `/mnt/data_2/PromptDB/data:/data` | контракт compose + `test_deployment.py` |
 
 Итог: 20 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
@@ -213,7 +214,9 @@ Docker-сборка проверяется пользователем
 SQLite и для всех команд (`cli.writable()`), и в стек добавлен сервис `perms`
 (`docker/perms.sh`), который под root один раз отдаёт `/data` и `/backups` тому uid/gid,
 под которым работает библиотека. Держат это `test_config.py`, `test_startup.py` и
-контракт compose в `test_deployment.py`.
+контракт compose в `test_deployment.py`. Позже выяснилось, что сервис решал задачу, которой не
+было: каталоги на хосте создают заранее и дают им uid/gid контейнера, и второй контейнер ради
+одной `chown -R` этому только мешал — этап 21 убрал сервис, а скрипт оставил ручной командой.
 
 Вторая половина той же истории — окно первоначальной настройки. Процесс видит пути своими
 глазами, а не глазами браузера: путь, придуманный в окне контейнера, указывает на каталог
@@ -225,7 +228,7 @@ SQLite и для всех команд (`cli.writable()`), и в стек доб
 папки
 фиксированными (`PROMPTDB_FIXED_FOLDERS=1` в `Dockerfile` и `docker-compose.yml`; без явной
 строки значение определяет сам `paths.in_container()`), и окно показывает `/data` и
-`/backups` как есть, рядом — где их менять на самом деле (две строки `volumes:` в
+`/backups` как есть, рядом — где их менять на самом деле (две строки блока `x-folders:` в
 `docker-compose.yml`). Ответ, присланный API-клиентом и пытающийся перенести
 библиотеку, получает тот же отказ (`setup._refuse_moved_folder`). Держат это
 `FixedFoldersTests` в `test_setup_window.py`, тест переменной в `test_config.py`,
@@ -242,13 +245,12 @@ compose-файлом. Найти это по логу невозможно — �
 видит. Ту же ошибку повторял и `Makefile` со своей парой `DATA_DIR`/`BACKUP_DIR`: две
 записи одного пути — это путь, который может разойтись, и `make backup` тогда снимает
 библиотеку, которую контейнер не отдаёт. Поэтому хост-каталоги теперь записаны в одном
-месте: `scripts/compose-folders.py` читает `volumes:` и печатает обе папки, `make` берёт их
+месте: `scripts/compose-folders.py` читает `x-folders:` и печатает обе папки, `make` берёт их
 оттуда, а `test_make_reads_the_host_folders_from_the_compose_file` сверяет вывод скрипта с
-тем, что реально смонтировано. Тот же фокус повторён внутри самого файла: пара списков
-`volumes:` в двух сервисах — те же две записи одного пути, поэтому каталоги объявлены блоком
-`x-folders:`, а оба сервиса забирают его через `<<: *folders`; `perms` физически не может
-остаться с папкой, которой библиотека не видит. Стек с именованным volume папку на хосте не называет —
+тем, что реально смонтировано. Тот же фокус повторён внутри самого файла: пока каталоги
+монтировали два сервиса, это были три записи одного пути, поэтому они объявлены блоком
+`x-folders:`, а контейнер забирает его через `<<: *folders`. Стек с именованным volume папку на хосте не называет —
 скрипт говорит об этом прямо, и пути передают вручную. Отсутствие интерполяции и
 возвращение `.env.example` ловит `test_the_stack_is_configured_in_one_file`.
 Тексты отказа (`paths.creation_problem`, `setup._refuse_moved_folder`, подсказка окна)
-отправляют теперь в `volumes:` вместо несуществующих переменных.
+отправляют теперь в `x-folders:` вместо несуществующих переменных.

@@ -209,7 +209,7 @@ def _refuse_moved_folder(app, name: str, raw, current: Path) -> None:
         return
     raise ValidationError(
         f"{name} is fixed by this deployment: in Docker change the mounted folders "
-        "(the volumes: of docker-compose.yml), on the host PROMPTDB_DATA_DIR / "
+        "(the x-folders: block of docker-compose.yml), on the host PROMPTDB_DATA_DIR / "
         "PROMPTDB_BACKUP_DIR"
     )
 

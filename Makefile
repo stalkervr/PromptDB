@@ -13,9 +13,10 @@ COMPOSE_FOLDERS = $(shell $(PY) scripts/compose-folders.py)
 DATA_DIR ?= $(word 1,$(COMPOSE_FOLDERS))
 BACKUP_DIR ?= $(word 2,$(COMPOSE_FOLDERS))
 
-# The uid/gid the container runs as — the same pair docker-compose.yml pins in `user:` and in
-# the perms service. A folder owned by somebody else is the usual reason a fresh start ends in
-# "the data directory … is not writable"; `make perms` hands the folders to this uid.
+# The uid/gid the container runs as — the same pair docker-compose.yml pins in `user:`. A folder
+# owned by somebody else is the usual reason a fresh start ends in "the data directory … is not
+# writable": the stack no longer repairs that on its own, and `make perms` is the command that
+# does it by hand.
 PROMPTDB_UID ?= 1000
 PROMPTDB_GID ?= 1000
 CONTAINER_USER = $(PROMPTDB_UID):$(PROMPTDB_GID)
@@ -47,7 +48,7 @@ help:
 	@echo "  make restore     restore $(BACKUP_DIR)/latest.tar.gz (RESTORE_FROM=file.tar.gz to pick one)"
 	@echo "  make restore-check verify an archive into a scratch dir without touching the library"
 	@echo "  make password    write a new login password into the library (forgotten one)"
-	@echo "  make perms       chown $(DATA_DIR) and $(BACKUP_DIR) to $(CONTAINER_USER) (the stack does this itself)"
+	@echo "  make perms       chown $(DATA_DIR) and $(BACKUP_DIR) to $(CONTAINER_USER)"
 
 # The folders come from the compose file, which may legitimately mount a named volume
 # instead. An empty path would let mkdir succeed and back up nothing, so it is reported.

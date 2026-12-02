@@ -185,8 +185,9 @@ class ComposeContractTests(unittest.TestCase):
         pairs = re.findall(r"^\s*- (/[^:\s]+):(/data|/backups)$", compose, re.MULTILINE)
         mounted = {container: host for host, container in pairs}
         self.assertEqual(sorted(mounted), ["/backups", "/data"], "both folders have to be mounted")
-        # One pair of lines for the whole stack: written twice, the two services end up with
-        # two different folders, and perms repairs a folder the library never sees.
+        # One pair of lines for the whole stack: written twice, the container and the host
+        # commands end up on two different folders, and a backup of the wrong library is a
+        # backup that reports no error.
         self.assertEqual(len(pairs), 2, "each folder is chosen in exactly one place")
 
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
@@ -206,27 +207,26 @@ class ComposeContractTests(unittest.TestCase):
         ).stdout.split()
         self.assertEqual(printed, [mounted["/data"], mounted["/backups"]], "make must get the mounted folders, not a guess")
 
-    def test_both_services_take_the_folders_from_one_declaration(self) -> None:
-        # The perms service exists to fix the ownership of the folders the application
-        # mounts, so the two services have to be given the same pair. The file declares the
-        # pair once under an anchor and merges it into both services; merging is what keeps
-        # "change the disk" a one-place edit rather than a hunt for two lists.
+    def test_the_service_mounts_the_declared_folders(self) -> None:
+        # The pair is declared once, in an anchor near the top of the file, and the service
+        # merges it. That is what keeps "move the library to another disk" a one-place edit
+        # for the container and for scripts/compose-folders.py alike.
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("x-folders: &folders", compose, "the folders are declared once, in an anchor")
         live = [line for line in compose.splitlines() if not line.lstrip().startswith("#")]
-        self.assertEqual(sum("<<: *folders" in line for line in live), 2, "both services have to merge that declaration")
+        self.assertEqual(sum("<<: *folders" in line for line in live), 1, "the service has to merge that declaration")
 
         try:
             import yaml
         except ImportError:
             self.skipTest("PyYAML is needed to resolve the merge key")
         declared = yaml.safe_load(compose)
-        for service in ("perms", "promptdb"):
-            self.assertEqual(
-                declared["services"][service]["volumes"],
-                declared["x-folders"]["volumes"],
-                f"{service} must mount the folders the file declares",
-            )
+        self.assertEqual(list(declared["services"]), ["promptdb"], "one container, started and stopped by hand")
+        self.assertEqual(
+            declared["services"]["promptdb"]["volumes"],
+            declared["x-folders"]["volumes"],
+            "the container must mount the folders the file declares",
+        )
 
     def test_a_named_volume_is_reported_rather_than_guessed(self) -> None:
         # Mounting a named volume is a legitimate reading of the compose file, and then
@@ -311,29 +311,34 @@ class ComposeContractTests(unittest.TestCase):
         self.assertIn("TZ: Asia/", (ROOT / "docker-compose.yml").read_text(encoding="utf-8"), "the daily copy needs a zone to be read in")
         self.assertIn('user: "1000:1000"', (ROOT / "docker-compose.yml").read_text(encoding="utf-8"), "a bare docker compose up must be able to write the folders it mounts")
 
-    def test_the_bind_mounts_are_owned_by_the_uid_the_app_runs_as(self) -> None:
-        # A fresh clone used to end in "Permission denied: /data/originals": a bind mount
-        # brings the owner it has on the host, and the application container is not root, so
-        # the first start needed a hand-edited .env. The image carries docker/perms.sh, and
-        # compose runs it as root for the one chown before the library opens SQLite.
+    def test_the_stack_leaves_the_ownership_to_the_operator(self) -> None:
+        # The stack used to raise a second container, as root, for a single chown before the
+        # library opened. Nobody who creates the folders on the host and hands them to
+        # 1000:1000 ever needed that, so the stack is one service again and nothing in it runs
+        # as root. What has to stay is the way back: the script in the image, make perms on
+        # the host, and a command that says which folder is not writable.
         compose = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
-        self.assertIn("perms:", compose)
-        self.assertIn("/app/docker/perms.sh", compose)
-        self.assertIn("user: root", compose)
-        self.assertIn("condition: service_completed_successfully", compose)
+        live = "\n".join(line for line in compose.splitlines() if not line.lstrip().startswith("#"))
+        for gone in ("depends_on:", "service_completed_successfully", "user: root", "perms:"):
+            self.assertNotIn(gone, live, f"the stack runs one container; {gone} is left over")
+        self.assertIn("docker compose run --rm --user root --entrypoint /app/docker/perms.sh promptdb", compose)
 
         script = ROOT / "docker/perms.sh"
-        self.assertTrue(script.is_file(), "the image needs the script the perms service runs")
+        self.assertTrue(script.is_file(), "the image needs the script for the chown by hand")
         self.assertTrue(os.access(script, os.X_OK), "docker/perms.sh is not executable")
         text = script.read_text(encoding="utf-8")
         self.assertIn("chown -R", text)
         self.assertIn("PROMPTDB_CHOWN", text, "the chown has to be switchable off")
-        self.assertIn("PROMPTDB_UID", text, "the target uid comes from the stack, not from the script")
+        self.assertIn("PROMPTDB_UID", text, "the target uid comes from the caller, not from the script")
 
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("COPY docker/perms.sh", dockerfile)
         self.assertIn("chmod 0755 /app/docker/perms.sh", dockerfile)
         self.assertIn("PROMPTDB_UID=1000", dockerfile, "the image account must be the uid compose defaults to")
+
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("perms: folders", make, "make perms is now the documented way to fix an owner")
+        self.assertIn("chown -R $(CONTAINER_USER)", make)
 
     def test_requirements_match_the_only_runtime_dependency(self) -> None:
         text = (ROOT / "backend/requirements.txt").read_text(encoding="utf-8")

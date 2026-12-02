@@ -6,7 +6,7 @@
 отдаётся как есть.
 
 ```bash
-mkdir -p /mnt/data_2/PromptDB/data /mnt/data_2/PromptDB/backups   # или те два пути, что стоят в volumes:
+mkdir -p /mnt/data_2/PromptDB/data /mnt/data_2/PromptDB/backups   # или те два пути, что стоят в x-folders:
 docker compose build      # образ
 docker compose up -d      # старт в фоне
 docker compose ps         # STATUS должен стать "healthy"
@@ -17,16 +17,17 @@ docker compose logs -f    # журнал приложения
 значение записано буквально (нет `.env`, нет `${VAR:-default}`). Приложение само применяет
 миграции и создаёт каталог данных внутри смонтированного, а контейнер запускается под
 `1000:1000`.
-Хост-каталоги можно создать заранее, а можно не создавать: bind-mount в обоих случаях
-приносит владельца хоста (своё или root, если папку придумал compose), поэтому перед
-библиотекой стартует сервис `perms` — он под `root` выполняет одну `chown -R` на
-`/data` и `/backups`, отдавая их тому uid/gid, под которым работает приложение, и
-завершается. В `docker compose ps` он выглядит как завершившийся сервис; это и есть
-нормальный результат. Не трогать права: `PROMPTDB_CHOWN=false`.
+Хост-каталоги создайте заранее — `make dirs` или обычной `mkdir -p`: отсутствующие папки
+compose делает от root, а bind-mount всегда приносит владельца хоста. Приложение работает не
+от root и права не меняет — недоступный каталог оно называет в сообщении об ошибке. Чинит это
+одна команда: `make perms` на хосте либо
+`docker compose run --rm --user root --entrypoint /app/docker/perms.sh promptdb` внутри стека
+(тот же скрипт, `PROMPTDB_CHOWN=false` отключает в нём `chown`). Свой uid — строка `user:` в
+`docker-compose.yml` и те же числа для команды: `PROMPTDB_UID=… PROMPTDB_GID=… make perms`.
 
-`make build`, `make up`, `make ps`, `make logs` — те же шаги плюс мелочь, которую make
-делает сам: создаёт каталоги от своего пользователя, подставляет свой uid/gid и
-часовой пояс хоста. Дальше по тексту и `make`, и compose-команды означают одно и то же.
+`make build`, `make up`, `make ps`, `make logs` — те же шаги плюс мелочь, которую make делает
+сам: создаёт каталоги от своего пользователя и берёт пути из блока `x-folders:`. Дальше по
+тексту и `make`, и compose-команды означают одно и то же.
 
 Первый запуск настраивается в браузере: приложение отдаёт одно окно — имя
 пользователя, пароль (повтор, любая длина и сложность), спрашивать ли пароль при
@@ -65,7 +66,7 @@ make seed PROMPTDB_PASSWORD='<пароль>'   # демо-материал в с
 `make seed` обращается к адресу и порту из `Makefile` (`BIND`/`PORT`, они же стоят в
 `ports:` compose-файла), то есть наполняет именно контейнер, а не локальную копию
 исходников. `PROMPTDB_BACKUP_DIR` в контейнере равен `/backups` и смонтирован из
-хост-каталога `volumes:` — по умолчанию `/mnt/data_2/PromptDB/backups`.
+хост-каталога из блока `x-folders:` — по умолчанию `/mnt/data_2/PromptDB/backups`.
 
 ### Каталог данных и права
 
@@ -85,15 +86,14 @@ data/
 `/mnt/data_2/PromptDB/backups`) — он смонтирован в `/backups`. В каталоге данных его
 держать нельзя, приложение откажет.
 
-Сервис `perms` закрывает самый частый случай — каталоги, принадлежащие не тому uid, под
-которым стартует контейнер. Остальные (read-only mount, `PROMPTDB_CHOWN=false`, запуск
-образа без compose) видны прямо в логе: приложение проверяет запись до того, как SQLite
-ответит `unable to open database file`, и пишет, что именно отдать какому uid. Команда,
-которая это делает:
+Самый частый случай — каталог, принадлежащий не тому uid, под которым стартует контейнер.
+Остальные (read-only mount, запуск образа мимо compose) видны прямо в логе: приложение
+проверяет запись до того, как SQLite ответит `unable to open database file`, и пишет, что
+именно и какому uid отдать. Команда, которая это делает:
 
 ```bash
 make perms                        # chown каталогов под uid/gid, под которым работает контейнер
-# либо поменять user: и PROMPTDB_UID / PROMPTDB_GID в docker-compose.yml, затем docker compose up -d
+# либо поменять user: в docker-compose.yml и пересоздать контейнер: docker compose up -d
 ```
 
 Можно доверить каталог Docker'у: заменить bind-mount на именованный volume
@@ -103,7 +103,7 @@ make perms                        # chown каталогов под uid/gid, п�
 
 Окно первоначальной настройки видит пути глазами процесса, а не браузера. В контейнере
 единственные два пути, которые вообще куда-то ведут, — `/data` и `/backups`, смонтированные
-из двух каталогов хоста, объявленных в `volumes:`. Поэтому образ объявляет папки
+из двух каталогов хоста, объявленных в блоке `x-folders:`. Поэтому образ объявляет папки
 фиксированными (`PROMPTDB_FIXED_FOLDERS=1` — в образе и в `docker-compose.yml`), и окно
 показывает оба пути как есть, а не просит их ввести: путь, придуманный в браузере, указал
 бы на каталог внутри слоя образа, который исчезает при первом же пересоздании контейнера.
@@ -124,8 +124,8 @@ compose-файл без этой строки ведёт себя так же.
 
 ### Библиотека на отдельном диске
 
-Хост-каталоги объявлены один раз — в блоке `x-folders:` файла `docker-compose.yml`, а оба
-сервиса берут его целиком:
+Хост-каталоги объявлены один раз — в блоке `x-folders:` файла `docker-compose.yml`, который
+контейнер монтирует целиком:
 
 ```yaml
 x-folders: &folders
@@ -134,10 +134,8 @@ x-folders: &folders
     - /mnt/data_2/PromptDB/backups:/backups
 
 services:
-  perms:
-    <<: *folders          # перекрашивает ровно то, что смонтировано ниже
   promptdb:
-    <<: *folders
+    <<: *folders          # тот же блок, что читают make и scripts/compose-folders.py
 ```
 
 Второго места, где эти пути записаны, нет: `Makefile` не держит свою пару каталогов, а
@@ -145,14 +143,14 @@ services:
 `/data` и `/backups`, и `make backup`, `make restore`, `make previews`, `make dirs` и
 `make perms` работают с ними. Поэтому `make` физически не может резервировать библиотеку,
 которую контейнер не отдаёт. Меняя диск, правьте две строки в `x-folders:` — сервисы
-заберут их сами, и `perms` не окажется с чужой папкой. Держат это
-`test_make_reads_the_host_folders_from_the_compose_file` и
-`test_both_services_take_the_folders_from_one_declaration`; стек с
+заберут их сами. Держат это `test_make_reads_the_host_folders_from_the_compose_file` и
+`test_the_service_mounts_the_declared_folders`; стек с
 именованным volume (`promptdb-data:/data`) скрипт назовёт явно, и тогда пути передают
 вручную: `make backup DATA_DIR=/path BACKUP_DIR=/path`.
 
 ```bash
 mkdir -p /mnt/data_2/PromptDB/data /mnt/data_2/PromptDB/backups
+# если папки до этого создал root: chown -R 1000:1000 /mnt/data_2/PromptDB/{data,backups}
 docker compose down && docker compose up -d   # или make up: папки он создаёт сам
 ```
 
@@ -166,7 +164,7 @@ docker inspect promptdb --format '{{json .Mounts}}'   # чем контейне�
 docker compose exec promptdb python -c "import os; print(sorted(os.listdir('/data')), os.access('/backups', os.W_OK))"
 ```
 
-`volumes:` применяются только при пересоздании контейнера: после правки файла нужен
+Монтирование применяется только при пересоздании контейнера: после правки файла нужен
 `docker compose down && docker compose up -d`, а не `restart`.
 
 Диск должен быть смонтирован до запуска — иначе вместо библиотеки в контейнер
@@ -180,16 +178,15 @@ docker compose exec promptdb python -c "import os; print(sorted(os.listdir('/dat
 ### Перенос существующей библиотеки
 
 Хост-приложение и контейнер не должны работать с одним `./data` одновременно —
-выберите что-то одно. Чтобы файлы в `data/` оставались принадлежащими вашему
-пользователю, запишите свой uid/gid в `docker-compose.yml` — в строку `user:` сервиса
-`promptdb` и в `PROMPTDB_UID` / `PROMPTDB_GID` сервиса `perms`, иначе `perms` вернёт
-каталоги тому `1000:1000`, который в файле сейчас. Обратное — `make perms`: он отдаёт
-каталоги тому uid/gid, под которым работает контейнер.
+выберите что-то одно. Чтобы файлы в `data/` оставались принадлежащими вашему пользователю,
+запишите свой uid/gid в `docker-compose.yml` — в строку `user:` сервиса `promptdb` — и
+передайте те же числа смене владельца: `PROMPTDB_UID=… PROMPTDB_GID=… make perms`. Наоборот,
+`make perms` без чисел отдаёт каталоги тому uid/gid, под которым работает контейнер.
 
 Затем откройте Настройки → Backups: сохранённая папка копий — абсолютный путь
 конкретного хоста (например `/home/user/PromptDB/backups`), и из контейнера её не
 видно, создание копии ответит «the backup directory cannot be created». Замените её
-на `/backups` — этот каталог уже смонтирован из хост-папки, объявленной в `volumes:`.
+на `/backups` — этот каталог уже смонтирован из хост-папки, объявленной в `x-folders:`.
 
 ### Обновление
 
@@ -204,12 +201,10 @@ make up
 [BACKUP.md](BACKUP.md)) — новые миграции не всегда совместимы со старой версией
 программы. Перед обновлением сделайте `make backup`.
 
-Раньше контейнер по умолчанию работал под uid `10001`, и каждый первый запуск кончался
-правкой переменных хоста: теперь это `1000:1000` — они записаны в `docker-compose.yml`
-буквально, а каталоги перед
-стартом библиотеки забирает себе сервис `perms`. Каталог, оставшийся в старом владении,
-он перекрасит сам; если вы поставили `PROMPTDB_CHOWN=false`, старт ответит
-`the data directory … is not writable`, и это чинит один `make perms`.
+Раньше контейнер по умолчанию работал под uid `10001`, и каждый первый запуск кончался правкой
+переменных хоста: теперь это `1000:1000`, записанные в `docker-compose.yml` буквально. Каталог,
+оставшийся в чужом владении, стек сам не перекрашивает — старт ответит
+`the data directory … is not writable` и назовёт путь; чинит это одна `make perms`.
 
 ## 2. Без Docker (systemd)
 
@@ -299,8 +294,8 @@ server {
 | Симптом | Причина и действие |
 |---|---|
 | `STATUS unhealthy` в `docker compose ps` | приложение не отвечает на `/api/health`; смотреть `docker compose logs` |
-| `Permission denied` при старте | сервис `perms` этого не сделал: `PROMPTDB_CHOWN=false`, read-only mount или образ запущен без compose → `make perms`, либо `PROMPTDB_UID/GID` = владелец каталога |
-| в `docker compose ps` висит `promptdb-perms… exited (0)` | так и должно быть: это сервис, который отдаёт каталоги нужному uid перед стартом библиотеки |
+| `Permission denied` / «the data directory … is not writable» при старте | каталог принадлежит не тому uid, под которым работает контейнер — чаще всего его создал root: `make perms`, либо `user:` в `docker-compose.yml` = владелец каталога. Read-only mount приложение не обходит, оно только называет путь |
+| `make perms` не помог | `user:` в `docker-compose.yml` и числа команды должны совпасть: `PROMPTDB_UID=$(id -u) PROMPTDB_GID=$(id -g) make perms`, затем `docker compose up -d` (не `restart`) |
 | `search_engine: "like"` в `/api/health` | сборка SQLite без FTS5; поиск работает через `LIKE`, результаты чуть менее точные |
 | `database is locked` | второй писатель на том же файле (например, `sqlite3` CLI в той же папке); у приложения `busy_timeout = 30 s` |
 | у видео нет превью-кадра (`has_preview: false`) | в образе/хосте нет `ffmpeg`; проверьте `PROMPTDB_FFMPEG_PATH`, затем `python3 -m app previews`. Лента при этом всё равно показывает первый кадр — его рисует браузер |
