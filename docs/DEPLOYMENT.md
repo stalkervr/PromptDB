@@ -1,5 +1,7 @@
 # Развёртывание
 
+[Русский](DEPLOYMENT.md) · [English](DEPLOYMENT.en.md)
+
 ## 1. Docker Compose (рекомендуется)
 
 Требования: Docker Engine 20.10+ и Compose v2. Сборка не требует Node — фронтенд

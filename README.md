@@ -1,5 +1,7 @@
 # PromptDB
 
+[Русский](README.md) · [English](README.en.md)
+
 Self-hosted библиотека AI-промптов и медиа: Pinterest-подобная лента, полнотекстовый
 поиск по промптам, группы и теги, избранное, миниатюры, видео с Range-стримингом.
 Один процесс Python без внешних сервисов, одна база SQLite, один volume с файлами.
@@ -194,7 +196,7 @@ pip install -r backend/requirements.txt
 make            # список целей
 make up down restart logs ps      # жизненный цикл контейнера
 make run        # запуск на хосте без Docker (python start.py serve)
-make test       # 342 тестов backend (unittest)
+make test       # тесты backend (unittest)
 make js-check   # синтаксическая проверка ES-модулей фронта (нужен Node.js)
 make check      # test + js-check
 make backup     # снимок библиотеки в ./backups
@@ -216,12 +218,14 @@ make perms      # chown ./data под пользователя контейне�
 
 ## Документация
 
-- [docs/PLAN.md](docs/PLAN.md) — план разработки и его выполнение.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — модули, модель данных, потоки.
-- [docs/API.md](docs/API.md) — JSON API: параметры, фильтры, коды ошибок.
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — reverse proxy, HTTPS, обновления, uid/gid.
-- [docs/BACKUP.md](docs/BACKUP.md) — резервные копии и восстановление.
-- [PROMPT_LIBRARY_SPEC.md](PROMPT_LIBRARY_SPEC.md) — исходная спецификация.
+Русский (основной) и английский, по файлу на язык:
+
+- [docs/PLAN.md](docs/PLAN.md) / [docs/PLAN.en.md](docs/PLAN.en.md) — план разработки и его выполнение.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) / [docs/ARCHITECTURE.en.md](docs/ARCHITECTURE.en.md) — модули, модель данных, потоки.
+- [docs/API.md](docs/API.md) / [docs/API.en.md](docs/API.en.md) — JSON API: параметры, фильтры, коды ошибок.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) / [docs/DEPLOYMENT.en.md](docs/DEPLOYMENT.en.md) — reverse proxy, HTTPS, обновления, uid/gid.
+- [docs/BACKUP.md](docs/BACKUP.md) / [docs/BACKUP.en.md](docs/BACKUP.en.md) — резервные копии и восстановление.
+- [PROMPT_LIBRARY_SPEC.md](PROMPT_LIBRARY_SPEC.md) — исходная спецификация (только русский, оставлена как источник).
 
 ## Тесты
 

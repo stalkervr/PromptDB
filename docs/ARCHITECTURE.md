@@ -1,5 +1,7 @@
 # Архитектура PromptDB
 
+[Русский](ARCHITECTURE.md) · [English](ARCHITECTURE.en.md)
+
 ## 1. Модель процесса
 
 Один процесс, один поток-акцептор + пул рабочих потоков (`ThreadingHTTPServer` из

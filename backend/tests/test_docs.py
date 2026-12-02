@@ -10,7 +10,20 @@ from pathlib import Path
 from tests.support import HOST_ONLY_VARS
 
 ROOT = Path(__file__).resolve().parents[2]
-MARKDOWN = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
+MARKDOWN = [ROOT / "README.md", ROOT / "README.en.md"] + sorted((ROOT / "docs").glob("*.md"))
+
+
+def _sources() -> list[Path]:
+    """The Russian pages: the source of truth. PROMPT_LIBRARY_SPEC.md is deliberately
+    absent - it is the specification the project was built from, not a guide, and it
+    stayed Russian for that reason."""
+    return [ROOT / "README.md"] + [
+        path for path in sorted((ROOT / "docs").glob("*.md")) if not path.name.endswith(".en.md")
+    ]
+
+
+def _twin(page: Path) -> Path:
+    return page.with_name(f"{page.name[:-3]}.en.md")
 
 
 def _targets() -> set[str]:
@@ -27,6 +40,29 @@ class DocumentationTests(unittest.TestCase):
         self.assertTrue((ROOT / "LICENSE").is_file(), "a public repository ships a license")
         for name in ("PLAN.md", "ARCHITECTURE.md", "API.md", "DEPLOYMENT.md", "BACKUP.md"):
             self.assertTrue((ROOT / "docs" / name).is_file(), f"docs/{name} is missing")
+
+    def test_every_page_has_an_english_twin(self) -> None:
+        """Russian is what gets written, English is what gets mirrored. A page that lost
+        its twin leaves the reader half a documentation set, and a twin whose page was
+        renamed is a lie about a document that no longer exists."""
+        for page in _sources():
+            twin = _twin(page)
+            self.assertTrue(twin.is_file(), f"{page.relative_to(ROOT)} has no {twin.name}")
+        mirrors = [ROOT / "README.en.md"] + sorted((ROOT / "docs").glob("*.en.md"))
+        self.assertEqual(
+            sorted(path.name for path in mirrors),
+            sorted(_twin(page).name for page in _sources()),
+            "an English document exists without a Russian page",
+        )
+
+    def test_the_two_languages_link_to_each_other(self) -> None:
+        """A reader who landed in the wrong language has to be able to switch on the page
+        they are reading, not only from the README."""
+        for page in _sources():
+            twin = _twin(page)
+            russian = page.read_text(encoding="utf-8")
+            self.assertIn(f"]({twin.name})", russian, f"{page.relative_to(ROOT)} does not link {twin.name}")
+            self.assertIn(f"]({page.name})", twin.read_text(encoding="utf-8"), f"{twin.name} does not link {page.name}")
 
     def test_relative_links_point_at_existing_files(self) -> None:
         for document in MARKDOWN:
