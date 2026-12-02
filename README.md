@@ -40,6 +40,11 @@ Self-hosted библиотека AI-промптов и медиа: Pinterest-п
 ```bash
 git clone https://github.com/stalkervr/PromptDB.git
 cd PromptDB
+
+# папки под библиотеку и копии (те же пути, что в блоке x-folders: в docker-compose.yml)
+mkdir -p /mnt/data_2/PromptDB/data /mnt/data_2/PromptDB/backups
+chown -R 1000:1000 /mnt/data_2/PromptDB/data /mnt/data_2/PromptDB/backups
+
 docker compose build    # образ
 docker compose up -d    # старт в фоне (без -d — журнал на переднем плане, Ctrl+C остановит)
 ```
@@ -48,8 +53,9 @@ docker compose up -d    # старт в фоне (без -d — журнал н�
 `/mnt/data_2/PromptDB/backups`. Эти две строки записаны в `docker-compose.yml` один раз — в
 блоке `x-folders:`, который контейнер монтирует через `<<: *folders`, а `make backup`,
 `make restore` и `make perms` читают их оттуда же. Это главное, что в файле меняют под свой
-диск. Каталоги создают заранее — `make dirs` или обычной `mkdir -p`: отсутствующие папки
-compose делает от root, а приложение внутри контейнера работает под uid `1000`.
+диск. Каталоги создают заранее — две команды выше или `make perms`, который делает и
+`mkdir`, и `chown`: отсутствующие папки compose делает от root, а приложение внутри
+контейнера работает под uid `1000`.
 
 Все остальные значения тоже записаны в `docker-compose.yml` буквально — без `.env` и без
 `${VAR:-default}`, чтобы не было второго файла, который мог лежать не рядом с

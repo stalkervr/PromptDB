@@ -129,9 +129,8 @@ restore-check:
 	cd backend && PROMPTDB_DATA_DIR=$$dir $(PY) -m app stats; \
 	echo "checked into $$dir — delete it when done"
 
-# The stack repairs the ownership on its own, so this is for the cases outside it: a
-# folder that belongs to somebody else on purpose, or a data disk where walking the whole
-# library from the container would be slower than doing it here once.
+# The container never changes who owns the host folders, so this is how they get the right
+# owner: once before the first start, or later after a disk was moved or copied in.
 perms: folders
 	mkdir -p $(DATA_DIR) $(BACKUP_DIR)
 	chown -R $(CONTAINER_USER) $(DATA_DIR) $(BACKUP_DIR)

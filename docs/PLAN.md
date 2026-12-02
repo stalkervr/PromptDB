@@ -196,7 +196,7 @@ Docker-сборка проверяется пользователем
 | Конфигурация в одном файле | значения записаны буквально в `docker-compose.yml` → `app/config.py`, хост-каталоги читаются из блока `x-folders:` скриптом `scripts/compose-folders.py` | `test_config.py`, контракт compose в `test_deployment.py` |
 | Данные сохраняются после перезапуска контейнера | bind-mount `/mnt/data_2/PromptDB/data:/data` | контракт compose + `test_deployment.py` |
 
-Итог: 20 этапов выполчены и закоммичены, `cd backend && python3 -m unittest discover
+Итог: 21 этап выполнен и закоммичен, `cd backend && python3 -m unittest discover
 -s tests -t .` — 400 тестов, все зелёные.
 
 Этапы 12–19 появились уже после спецификации: их просил заказчик по ходу работы, и
